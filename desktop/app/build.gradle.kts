@@ -22,6 +22,13 @@ dependencies {
   implementation(libs.jna.platform)
 }
 
+// Version: VERSION file + commit count (the same number the Mac and Android builds use).
+val buildNumber = providers.exec {
+  commandLine("git", "rev-list", "--count", "HEAD")
+  isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }
+val appVersion = rootProject.file("../VERSION").readText().trim()
+
 compose.resources {
   packageOfResClass = "com.tecnomanu.pasala.desktop.res"
   publicResClass = false
@@ -35,7 +42,7 @@ compose.desktop {
     nativeDistributions {
       targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.AppImage)
       packageName = "Pasala"
-      packageVersion = "1.0.0"
+      packageVersion = "$appVersion.${buildNumber.get()}"
       // Windows shows this as the app's name (firewall prompt, Task Manager).
       description = "Pasala"
       vendor = "tecnomanu"

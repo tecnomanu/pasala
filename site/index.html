@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pasala: pasá archivos entre tus dispositivos</title>
+<meta name="description" content="Pasala manda archivos y texto entre tu Mac, iPhone, Android, Windows y Linux por el Wi-Fi de tu casa o por Tailscale. Sin nube, sin cuentas, sin telemetría. Código abierto.">
+<meta name="theme-color" content="#0E0F1A">
+<link rel="icon" type="image/svg+xml" href="brand/pasala-icon.svg">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pasala">
+<meta property="og:description" content="Pasá archivos y texto entre tu Mac, iPhone, Android, Windows y Linux. Sin nube, sin cuentas.">
+<meta property="og:image" content="https://tecnomanu.github.io/pasala/brand/pasala-banner.png">
+<meta property="og:url" content="https://tecnomanu.github.io/pasala/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#" aria-label="Pasala">
+    <img src="brand/pasala-icon.svg" alt="" width="28" height="28">
+    <span>Pasala</span>
+  </a>
+  <nav class="top-nav">
+    <a href="#plataformas" data-i18n="nav.platforms">Plataformas</a>
+    <a href="#descargas" data-i18n="nav.downloads">Descargas</a>
+    <a href="https://github.com/tecnomanu/pasala">GitHub</a>
+    <button class="lang" type="button" aria-label="Cambiar idioma / Change language"><span data-lang="es">ES</span><span data-lang="en">EN</span></button>
+  </nav>
+</header>
+
+<!-- The island stays at the top of the window, like the real one under the notch. -->
+<div class="island" id="island" data-view="idle" aria-hidden="true">
+  <div class="iv iv-idle">
+    <img class="island-plane" src="brand/pasala-mark.svg" alt="">
+    <span class="island-thumb"></span>
+    <span class="island-text">2 dispositivos conectados</span>
+    <span class="island-dot"></span>
+  </div>
+  <div class="iv iv-devices">
+    <div class="island-head"><img class="island-plane" src="brand/pasala-mark.svg" alt=""><b data-i18n="island.devices">Tus dispositivos</b></div>
+    <div class="tiles">
+      <div class="tile"><span class="dev dev-phone"></span><span class="tile-name">Android</span><span class="tile-state" data-i18n="island.online">Conectado</span></div>
+      <div class="tile"><span class="dev dev-pc"></span><span class="tile-name">Laptop</span><span class="tile-state" data-i18n="island.online">Conectado</span></div>
+    </div>
+  </div>
+  <div class="iv iv-recv">
+    <div class="island-head">
+      <img class="island-plane" src="brand/pasala-mark.svg" alt="">
+      <b id="recv-head" data-i18n="island.arriving">Llegando de Android</b>
+      <span class="island-count"><span id="count">0</span> <span data-i18n="island.of">de</span> 3</span>
+    </div>
+    <div class="slots">
+      <div class="slot"><svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="ring-fill" cx="18" cy="18" r="15"/></svg></div>
+      <div class="slot"><svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="ring-fill" cx="18" cy="18" r="15"/></svg></div>
+      <div class="slot"><svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="ring-fill" cx="18" cy="18" r="15"/></svg></div>
+    </div>
+    <div class="bar"><span id="bar"></span></div>
+  </div>
+  <div class="iv iv-drop">
+    <div class="island-head"><img class="island-plane" src="brand/pasala-mark.svg" alt=""><b data-i18n="island.drop">Soltalo en un dispositivo</b></div>
+    <div class="tiles">
+      <div class="tile drop-tile" data-name="Android" id="drop-android"><span class="dev dev-phone"></span><span class="tile-name">Android</span></div>
+      <div class="tile drop-tile" data-name="Laptop"><span class="dev dev-pc"></span><span class="tile-name">Laptop</span></div>
+    </div>
+  </div>
+  <div class="iv iv-send">
+    <div class="island-head"><img class="island-plane" src="brand/pasala-mark.svg" alt=""><b id="send-head">Mandando a Android</b></div>
+    <div class="send-row">
+      <div class="slot" id="send-slot"><span class="dfile-icon" id="send-icon"></span><svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="ring-fill" cx="18" cy="18" r="15"/></svg></div>
+      <div class="send-meta"><b id="send-name">notas.pdf</b><span id="send-bytes"></span></div>
+    </div>
+    <div class="bar"><span id="send-bar"></span></div>
+  </div>
+</div>
+<svg class="trails" id="trails" aria-hidden="true"></svg>
+
+<main>
+  <!-- Hero: the top of the page is a screen; the island hangs from it and the phone throws photos into it. -->
+  <section class="hero" id="hero">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <h1 data-i18n="hero.title">Del celu a la compu.<br>De la compu al celu.</h1>
+        <p class="lead" data-i18n="hero.lead">Pasala manda archivos y texto entre tu Mac, iPhone, Android, Windows y Linux, por el Wi-Fi de tu casa o por Tailscale. Sin nube, sin cuentas, sin telemetría.</p>
+        <div class="cta">
+          <a class="btn btn-main" id="hero-download" href="#descargas"><span data-i18n="cta.download">Descargar Pasala</span></a>
+          <a class="btn btn-ghost" href="#descargas" data-i18n="cta.all">Todas las plataformas</a>
+        </div>
+        <p class="fineprint" data-i18n="hero.oss">Código abierto, licencia MIT.</p>
+      </div>
+
+      <div class="phone" id="phone" aria-hidden="true">
+        <div class="phone-screen">
+          <div class="phone-bar"><span></span></div>
+          <p class="phone-app" data-i18n="phone.photos">Fotos</p>
+          <div class="gallery">
+            <div class="ph ph-1" data-n="0"></div>
+            <div class="ph ph-2" data-n="1"></div>
+            <div class="ph ph-3" data-n="2"></div>
+            <div class="ph ph-4"></div>
+            <div class="ph ph-5"></div>
+            <div class="ph ph-6"></div>
+            <div class="ph ph-7"></div>
+            <div class="ph ph-8"></div>
+            <div class="ph ph-9"></div>
+            <div class="ph ph-10"></div>
+            <div class="ph ph-11"></div>
+            <div class="ph ph-12"></div>
+            <div class="ph ph-13"></div>
+            <div class="ph ph-14"></div>
+            <div class="ph ph-15"></div>
+          </div>
+          <div class="sheet" id="sheet">
+            <div class="sheet-grip"></div>
+            <p class="sheet-title" data-i18n="phone.share">Pasar con Pasala</p>
+            <div class="targets">
+              <div class="target" id="target-mac"><span class="dev dev-mac"></span><span>Mac</span></div>
+              <div class="target"><span class="dev dev-pc"></span><span>Windows</span></div>
+              <div class="target"><span class="dev dev-tab"></span><span>iPhone</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Try it: drag a file from the laptop to the island; it goes to the phone. -->
+  <section class="try" id="probalo" aria-labelledby="try-title">
+    <h2 id="try-title" data-i18n="try.title">Mandá un archivo desde la isla</h2>
+    <p class="section-lead" data-i18n="try.lead">Arrastrá un archivo hasta la isla de arriba y soltalo en el Android. También podés tocarlo.</p>
+    <div class="try-stage">
+      <div class="laptop">
+        <div class="laptop-screen">
+          <div class="desktop" id="desktop">
+            <button class="dfile" type="button" data-kind="pdf" data-size="2.4"><span class="dfile-icon k-pdf"></span><span class="dfile-name" data-i18n="file.pdf">notas.pdf</span></button>
+            <button class="dfile" type="button" data-kind="jpg" data-size="3.1"><span class="dfile-icon k-jpg"></span><span class="dfile-name" data-i18n="file.jpg">playa.jpg</span></button>
+            <button class="dfile" type="button" data-kind="txt" data-size="0.004"><span class="dfile-icon k-txt"></span><span class="dfile-name" data-i18n="file.txt">lista.txt</span></button>
+            <button class="dfile" type="button" data-kind="mp4" data-size="18"><span class="dfile-icon k-mp4"></span><span class="dfile-name" data-i18n="file.mp4">video.mp4</span></button>
+          </div>
+        </div>
+        <div class="laptop-base"></div>
+      </div>
+      <div class="mini-phone" id="mini-phone" aria-live="polite">
+        <div class="mini-screen">
+          <div class="phone-bar"><span></span></div>
+          <div class="mini-toast" id="mini-toast"><span class="dfile-icon" id="toast-icon"></span><span><b id="toast-name"></b><span data-i18n="phone.got">Llegó de la Mac</span></span></div>
+          <p class="phone-app">Pasala</p>
+          <ul class="mini-list" id="mini-list"></ul>
+          <p class="mini-empty" id="mini-empty" data-i18n="phone.empty">Lo que mandes aparece acá.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="demo" aria-labelledby="demo-title">
+    <h2 id="demo-title" data-i18n="demo.title">Así se ve de verdad</h2>
+    <p class="section-lead" data-i18n="demo.lead">El Android le pasa tres fotos a la Mac y caen en la isla. Después un archivo arrastrado desde el Finder vuelve al Android y se abre ahí.</p>
+    <div class="screen">
+      <video src="media/pasala-demo.mp4" autoplay muted loop playsinline preload="metadata" aria-label="Video de Pasala funcionando"></video>
+    </div>
+  </section>
+
+  <section class="platforms" id="plataformas" aria-labelledby="pl-title">
+    <h2 id="pl-title" data-i18n="pl.title">Una app en cada cosa que usás</h2>
+    <div class="pl-list">
+      <article class="pl">
+        <div class="pl-name"><span class="dev dev-mac"></span><h3>Mac</h3></div>
+        <div class="pl-body">
+          <p data-i18n="pl.mac.1">Una isla arriba al centro, como un notch. Cuando llegan archivos se despliega y las miniaturas caen adentro con su progreso.</p>
+          <p data-i18n="pl.mac.2">Arrastrás archivos hacia la isla y los soltás sobre un dispositivo para mandarlos. En el Finder, clic derecho › Enviar con Pasala.</p>
+        </div>
+      </article>
+      <article class="pl">
+        <div class="pl-name"><span class="dev dev-phone"></span><h3>Android</h3></div>
+        <div class="pl-body">
+          <p data-i18n="pl.android.1">Aparece en Compartir para cualquier archivo: elegís el destino y listo.</p>
+          <p data-i18n="pl.android.2">Recibe en segundo plano, y las fotos y videos que llegan aparecen en la galería.</p>
+        </div>
+      </article>
+      <article class="pl">
+        <div class="pl-name"><span class="dev dev-tab"></span><h3>iPhone</h3></div>
+        <div class="pl-body">
+          <p data-i18n="pl.ios.1">También en Compartir, o elegís fotos, videos y archivos desde la app.</p>
+          <p data-i18n="pl.ios.2">Recibe mientras Pasala está abierta. Lo que llega queda en Archivos y, si querés, en Fotos.</p>
+        </div>
+      </article>
+      <article class="pl">
+        <div class="pl-name"><span class="dev dev-pc"></span><h3 data-i18n="pl.desk.name">Windows y Linux</h3></div>
+        <div class="pl-body">
+          <p data-i18n="pl.desk.1">La misma isla arriba al centro y un menú en la bandeja del sistema.</p>
+          <p data-i18n="pl.desk.2"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> manda el texto que copiaste desde cualquier app. Clic derecho sobre archivos › Enviar a › Pasala.</p>
+        </div>
+      </article>
+    </div>
+
+    <div class="extras">
+      <div class="extra">
+        <h3 data-i18n="ex.text.t">Texto, no solo archivos</h3>
+        <p data-i18n="ex.text.d">Seleccionás un texto y lo pasás. Del otro lado queda listo para copiar, sin pisarte el portapapeles.</p>
+      </div>
+      <div class="extra">
+        <h3 data-i18n="ex.col.t">Colecciones</h3>
+        <p data-i18n="ex.col.d">Carpetas con nombre que tus otros dispositivos pueden elegir al mandarte algo.</p>
+      </div>
+      <div class="extra">
+        <h3 data-i18n="ex.mcp.t">Para agentes de IA</h3>
+        <p data-i18n="ex.mcp.d">Con el servidor MCP, Claude u otro agente ve qué te llegó, mira una imagen y manda archivos a tus dispositivos.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="how" aria-labelledby="how-title">
+    <h2 id="how-title" data-i18n="how.title">Cómo funciona</h2>
+    <ol class="steps">
+      <li><span class="step-n">1</span><div><h3 data-i18n="how.1.t">Instalala en dos dispositivos</h3><p data-i18n="how.1.d">La compu, el celu, la tablet: cualquier combinación.</p></div></li>
+      <li><span class="step-n">2</span><div><h3 data-i18n="how.2.t">Vinculalos una vez</h3><p data-i18n="how.2.d">Uno muestra un código QR y el otro lo escanea. El código sirve una sola vez y vence en cinco minutos.</p></div></li>
+      <li><span class="step-n">3</span><div><h3 data-i18n="how.3.t">Pasá lo que quieras</h3><p data-i18n="how.3.d">Cualquiera le manda a cualquiera, por la red de casa o por Tailscale desde afuera. Los archivos van directo de un dispositivo al otro.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="downloads" id="descargas" aria-labelledby="dl-title">
+    <h2 id="dl-title" data-i18n="dl.title">Descargá Pasala</h2>
+    <p class="section-lead" data-i18n="dl.lead">Gratis y sin registrarte. Instalala en al menos dos dispositivos para empezar a pasar cosas.</p>
+
+    <div class="dl-grid">
+      <article class="dl" data-os="mac">
+        <div class="dl-head"><span class="dev dev-mac"></span><h3>Mac</h3><span class="dl-here" data-i18n="dl.here">Tu sistema</span></div>
+        <p class="dl-req" data-i18n="dl.mac.req">Apple Silicon e Intel, macOS 14 o posterior.</p>
+        <a class="btn btn-dl" href="https://github.com/tecnomanu/pasala/releases/latest/download/Pasala-mac.zip" data-i18n="dl.mac.btn">Descargar .zip</a>
+        <p class="dl-note" data-i18n="dl.mac.note">Todavía no está notarizada por Apple: la primera vez abrila con clic derecho › Abrir, o en Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente.</p>
+      </article>
+      <article class="dl" data-os="windows">
+        <div class="dl-head"><span class="dev dev-pc"></span><h3>Windows</h3><span class="dl-here" data-i18n="dl.here">Tu sistema</span></div>
+        <p class="dl-req" data-i18n="dl.win.req">Windows 10 y 11. Trae todo lo que necesita.</p>
+        <a class="btn btn-dl" href="https://github.com/tecnomanu/pasala/releases/latest/download/Pasala-windows.msi" data-i18n="dl.win.btn">Descargar .msi</a>
+        <p class="dl-note" data-i18n="dl.win.note">Si Windows avisa que el instalador no es conocido, tocá Más información › Ejecutar de todas formas.</p>
+      </article>
+      <article class="dl" data-os="linux">
+        <div class="dl-head"><span class="dev dev-pc"></span><h3>Linux</h3><span class="dl-here" data-i18n="dl.here">Tu sistema</span></div>
+        <p class="dl-req" data-i18n="dl.lin.req">Ubuntu y Debian con el .deb; cualquier Linux x64 con el AppImage.</p>
+        <div class="dl-pair">
+          <a class="btn btn-dl" href="https://github.com/tecnomanu/pasala/releases/latest/download/Pasala-linux.deb">.deb</a>
+          <a class="btn btn-dl btn-dl-alt" href="https://github.com/tecnomanu/pasala/releases/latest/download/Pasala-linux-x86_64.AppImage">AppImage</a>
+        </div>
+      </article>
+      <article class="dl" data-os="android">
+        <div class="dl-head"><span class="dev dev-phone"></span><h3>Android</h3><span class="dl-here" data-i18n="dl.here">Tu sistema</span></div>
+        <p class="dl-req" data-i18n="dl.and.req">Android 10 o posterior.</p>
+        <a class="btn btn-dl" href="https://github.com/tecnomanu/pasala/releases/latest/download/Pasala-android.apk" data-i18n="dl.and.btn">Descargar .apk</a>
+        <p class="dl-note" data-i18n="dl.and.note">Cuando lo abras, Android te va a pedir permiso para instalar apps desde tu navegador o tu app de archivos.</p>
+      </article>
+      <article class="dl" data-os="ios">
+        <div class="dl-head"><span class="dev dev-tab"></span><h3>iPhone</h3><span class="dl-here" data-i18n="dl.here">Tu sistema</span></div>
+        <p class="dl-req" data-i18n="dl.ios.req">iOS 17 o posterior.</p>
+        <a class="btn btn-dl btn-dl-alt" href="https://github.com/tecnomanu/pasala/blob/main/AGENT_INSTALL.md" data-i18n="dl.ios.btn">Cómo instalarla</a>
+        <p class="dl-note" data-i18n="dl.ios.note">Por ahora no hay descarga: se instala desde una Mac con Xcode.</p>
+      </article>
+    </div>
+
+    <p class="dl-more">
+      <a href="https://github.com/tecnomanu/pasala/releases" data-i18n="dl.releases">Todas las versiones</a>
+      <a href="https://github.com/tecnomanu/pasala" data-i18n="dl.code">Código en GitHub</a>
+    </p>
+  </section>
+
+  <section class="agent" aria-labelledby="agent-title">
+    <img src="brand/pasala-mark.svg" alt="" width="56" height="56">
+    <div>
+      <h2 id="agent-title" data-i18n="ag.title">¿Usás un agente de IA?</h2>
+      <p data-i18n="ag.body">Pedile a Claude, Codex o Cursor que lea <a href="https://github.com/tecnomanu/pasala/blob/main/AGENT_INSTALL.md">AGENT_INSTALL.md</a>. Ahí está todo para instalar Pasala en tu compu y tus celulares, vincularlos y conectarse.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p data-i18n="foot">Pasala es código abierto, con licencia MIT.</p>
+  <a href="https://github.com/tecnomanu/pasala">github.com/tecnomanu/pasala</a>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

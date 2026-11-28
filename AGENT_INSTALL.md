@@ -49,6 +49,11 @@ Then propose a short plan, e.g. "1) build and install Pasala on your Mac, 2) ins
 
 ## 2. The computer
 
+**Prebuilt files.** Every app except the iPhone one is published at
+`https://github.com/tecnomanu/pasala/releases/latest/download/<name>`: `Pasala-mac.zip`, `Pasala-windows.msi`,
+`Pasala-linux.deb`, `Pasala-linux-x86_64.AppImage`, `Pasala-android.apk`. Downloading one is usually quicker
+than building it; ask first, like any download. The steps below build from source.
+
 ### macOS (14 or newer)
 
 Needs Xcode or the Command Line Tools with Swift 6.

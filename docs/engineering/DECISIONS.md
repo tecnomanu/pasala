@@ -62,3 +62,15 @@ SQLite y bandeja en escritorio). Es JVM puro y no KMP con `commonMain` porque lo
 si algún día se suma uno que no lo sea, se convierte. Quedan dos familias de código: Swift (Mac, iPhone) y
 Kotlin (Android, Windows, Linux); el contrato entre las dos sigue siendo `docs/PROTOCOL.md`. Costo: un
 instalador con su propio Java (~60 MB) y la barra de título la dibuja cada sistema.
+
+<a id="d-011"></a>
+## D-011 — 2026-11-28 — Releases desde CI con una sola versión; el APK firmado con la llave de prueba
+Cada push a `main` que toca código de las apps compila todo en GitHub Actions (`.github/workflows/release.yml`) y
+publica un release `v<VERSION>.<commits>`: Mac universal (zip), Windows (`.msi`), Linux (`.deb` y AppImage) y
+Android (`.apk`). La versión sale del archivo `VERSION` más la cantidad de commits, igual en las tres compilaciones,
+así un build local nunca queda por debajo del que está instalado. Los nombres de los archivos no cambian entre
+versiones para que `releases/latest/download/<nombre>` sirva de link fijo (lo usa la web en `site/`).
+El APK se firma con la misma llave de prueba con la que ya estaban instalados los celulares (guardada como secreto
+`ANDROID_DEBUG_KEYSTORE_B64`): una llave nueva obligaba a desinstalar y volver a vincular. No es una llave de Play
+Store; si algún día se publica ahí, hace falta otra y una migración. iPhone queda afuera: sin cuenta de
+desarrollador paga no hay forma de repartir un `.ipa` instalable. La Mac no está notarizada por lo mismo.

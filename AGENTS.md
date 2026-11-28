@@ -14,6 +14,8 @@ es peer-to-peer, sin servidor central. La Mac y las compus con Windows o Linux a
 | `android/` | App Android (Kotlin + Jetpack Compose) | [`android/AGENTS.md`](android/AGENTS.md) |
 | `desktop/` | App de Windows y Linux (Kotlin + Compose Desktop): bandeja, isla, ventanas, MCP | [`desktop/AGENTS.md`](desktop/AGENTS.md) |
 | `docs/brand/` | Ícono y marca (SVG fuente) | — |
+| `site/` | Web de GitHub Pages (HTML estático, se publica con `.github/workflows/pages.yml`) | — |
+| `.github/workflows/` | Release de todas las apps en cada push a `main` y la web | [D-011](docs/engineering/DECISIONS.md#d-011) |
 | `docs/engineering/` | Cómo está hecho y cómo se cambia | ver abajo |
 
 Hay **dos códigos**: Apple (Swift; Mac e iPhone comparten `PasalaCore` + `PasalaKit`) y Kotlin (Android, Windows y

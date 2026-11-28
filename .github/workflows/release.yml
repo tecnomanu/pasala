@@ -1,0 +1,149 @@
+# Builds every app on each push to main that touches app code, and publishes them as a GitHub release.
+# Asset names don't change between releases, so .../releases/latest/download/<name> always works (the site links there).
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apple/**
+      - android/**
+      - desktop/**
+      - kotlin/**
+      - VERSION
+      - .github/workflows/release.yml
+  # Pull requests build everything (to catch a broken build) but publish nothing.
+  pull_request:
+    paths:
+      - apple/**
+      - android/**
+      - desktop/**
+      - kotlin/**
+      - VERSION
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: v
+        run: echo "version=$(tr -d '[:space:]' < VERSION).$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+
+  mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Build Pasala.app (Apple Silicon + Intel)
+        working-directory: apple
+        run: UNIVERSAL=1 ./build.sh
+      - name: Zip
+        working-directory: apple/build
+        run: ditto -c -k --keepParent Pasala.app "$GITHUB_WORKSPACE/Pasala-mac.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: Pasala-mac.zip }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build .msi
+        working-directory: desktop
+        run: ./gradlew.bat :app:packageMsi --no-daemon
+      - name: Rename
+        shell: bash
+        run: cp desktop/app/build/compose/binaries/main/msi/*.msi Pasala-windows.msi
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: Pasala-windows.msi }
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build .deb and app image
+        working-directory: desktop
+        run: ./gradlew :app:packageDeb :app:packageAppImage --no-daemon
+      - name: Wrap the AppImage
+        working-directory: desktop
+        run: |
+          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          APPIMAGETOOL=/tmp/appimagetool tools/make-appimage.sh
+      - name: Rename
+        run: |
+          cp desktop/app/build/compose/binaries/main/deb/*.deb Pasala-linux.deb
+          cp desktop/app/build/compose/binaries/main/appimage/Pasala-x86_64.AppImage Pasala-linux-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: "Pasala-linux*" }
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            # Pull requests from forks don't get secrets: build with a throwaway key, it's never published.
+            [ "${{ github.event_name }}" = pull_request ] && exit 0
+            echo "Missing ANDROID_DEBUG_KEYSTORE_B64 secret"; exit 1
+          fi
+          mkdir -p ~/.android && echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Rename
+        run: cp android/app/build/outputs/apk/release/app-release.apk Pasala-android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: Pasala-android.apk }
+
+  release:
+    needs: [version, mac, windows, linux, android]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          ls -la dist
+          cat > notes.md <<NOTES
+          Pasala $V
+
+          | | |
+          |---|---|
+          | Mac (Apple Silicon and Intel) | \`Pasala-mac.zip\`: unzip and move Pasala to Applications. It isn't notarized: the first time, right-click it → Open. |
+          | Windows | \`Pasala-windows.msi\` |
+          | Linux | \`Pasala-linux.deb\` (Debian/Ubuntu) or \`Pasala-linux-x86_64.AppImage\` |
+          | Android | \`Pasala-android.apk\`: open it on the phone and allow installing from that app. |
+          | iPhone | Build it with Xcode, see [AGENT_INSTALL.md](https://github.com/${{ github.repository }}/blob/main/AGENT_INSTALL.md). |
+
+          Built from ${{ github.sha }}.
+          NOTES
+          gh release create "v$V" dist/* --title "Pasala $V" --notes-file notes.md --target "${{ github.sha }}" --latest

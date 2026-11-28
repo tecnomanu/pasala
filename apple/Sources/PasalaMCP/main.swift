@@ -151,17 +151,24 @@ func call(_ name: String, _ a: [String: Any]) -> [String: Any] {
         let live = localCall("/local/status", timeout: 4)
         let onlineIds = Set(((live?.1["devices"] as? [[String: Any]]) ?? []).filter { $0["online"] as? Bool == true }.compactMap { $0["id"] as? String })
         let counts = db.query("SELECT peer_id, direction, COUNT(*) n FROM files GROUP BY peer_id, direction")
-        return text([
-            "app_running": live != nil,
-            "inbox": (live?.1["inbox"] as? String) ?? db.setting("inbox") ?? PasalaPaths.defaultInbox.path,
-            "this_mac": db.setting("device_name") ?? Host.current().localizedName ?? "Mac",
-            "collections": db.collections().map { ["id": $0.id, "name": $0.name, "folder": $0.path] },
-            "devices": peers.map { p in
-                ["id": p.id, "name": p.name, "platform": p.platform, "online": onlineIds.contains(p.id),
-                 "last_seen": p.lastSeen.map { iso.string(from: $0) } as Any, "folder": p.folder as Any,
-                 "received": counts.first { $0["peer_id"] as? String == p.id && $0["direction"] as? String == "in" }?["n"] ?? 0,
-                 "sent": counts.first { $0["peer_id"] as? String == p.id && $0["direction"] as? String == "out" }?["n"] ?? 0] as [String: Any]
-            }])
+        func count(_ peer: String, _ dir: String) -> Any {
+            counts.first { $0["peer_id"] as? String == peer && $0["direction"] as? String == dir }?["n"] ?? 0
+        }
+        // Built step by step: one big literal is too slow to type-check for older compilers.
+        let devices: [[String: Any]] = peers.map { p in
+            var d: [String: Any] = ["id": p.id, "name": p.name, "platform": p.platform]
+            d["online"] = onlineIds.contains(p.id)
+            d["last_seen"] = p.lastSeen.map { iso.string(from: $0) } as Any
+            d["folder"] = p.folder as Any
+            d["received"] = count(p.id, "in")
+            d["sent"] = count(p.id, "out")
+            return d
+        }
+        let inbox: String = (live?.1["inbox"] as? String) ?? db.setting("inbox") ?? PasalaPaths.defaultInbox.path
+        let thisMac: String = db.setting("device_name") ?? Host.current().localizedName ?? "Mac"
+        let collections: [[String: Any]] = db.collections().map { ["id": $0.id, "name": $0.name, "folder": $0.path] }
+        return text(["app_running": live != nil, "inbox": inbox, "this_mac": thisMac,
+                     "collections": collections, "devices": devices])
     case "pasala_pair":
         guard let link = a["link"] as? String else { return fail("link is required.") }
         guard let (status, body) = localCall("/local/pair", body: ["link": link], timeout: 30) else {

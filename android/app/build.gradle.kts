@@ -4,6 +4,13 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
+// Version: VERSION file + commit count (the same number the Mac and desktop builds use).
+val buildNumber = providers.exec {
+  commandLine("git", "rev-list", "--count", "HEAD")
+  isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }
+val appVersion = rootProject.file("../VERSION").readText().trim()
+
 android {
   namespace = "com.tecnomanu.pasala"
   compileSdk = 36
@@ -11,12 +18,15 @@ android {
     applicationId = "com.tecnomanu.pasala"
     minSdk = 29
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = buildNumber.get()
+    versionName = "$appVersion.${buildNumber.get()}"
   }
 
   buildTypes {
     release {
+      // Same key as debug builds, so a release APK updates a phone that had a debug build (and vice versa).
+      // CI writes the key to ~/.android/debug.keystore from a repository secret.
+      signingConfig = signingConfigs.getByName("debug")
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
