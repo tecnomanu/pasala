@@ -28,7 +28,7 @@ Rige todo lo de [`../AGENTS.md`](../AGENTS.md). Esto es lo propio del código Ap
 - Sin Xcode project: `./build.sh` arma `build/Pasala.app`, le pone `Info.plist` y la firma ad hoc.
 - Ventanas propias (`Windows.swift`) con `sizingOptions = []`.
 - Debug: `PASALA_DEBUG=1` escribe el link de vinculación en `debug-pair.txt`; `PASALA_ISLAND=open`
-  deja la isla abierta; `--show`, `--pair`, `--settings` abren esas ventanas al arrancar.
+  deja la isla abierta; `PASALA_DEMO=transfers` simula dos celulares mandando a la vez; `PASALA_FAKE_NOTCH=1` dibuja una cámara de MacBook; `--show`, `--pair`, `--settings` abren esas ventanas al arrancar.
 
 ## iPhone (`iOS/`)
 - `Pasala.xcodeproj` con carpetas sincronizadas: `App/` (app), `Share/` (extensión de Compartir) y

@@ -28,6 +28,8 @@ public struct Transfer: Identifiable {
     public var collection: String? = nil
     public var state: State = .running
     public var finishedAt: Date?
+    /// Transfers that overlap in time are shown together.
+    public var startedAt = Date()
     public var totalBytes: Int64 { items.reduce(0) { $0 + $1.size } }
     public var doneBytes: Int64 { items.reduce(0) { $0 + $1.done } }
     public var progress: Double { totalBytes > 0 ? Double(doneBytes) / Double(totalBytes) : 0 }
