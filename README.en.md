@@ -15,6 +15,12 @@ Over your home Wi-Fi or over Tailscale. No cloud, no accounts, no telemetry.
 > user and how to install Pasala on their computer (macOS, Windows, Linux) and phones (Android by USB or without a
 > cable, iPhone with Xcode), pair them and connect yourself over MCP.
 
+## Download
+
+From [the website](https://tecnomanu.github.io/pasala/) or [the latest release](https://github.com/tecnomanu/pasala/releases/latest): Mac (Apple Silicon and Intel), Windows (`.msi`),
+Linux (`.deb` or AppImage) and Android (`.apk`). The iPhone app is built with Xcode ([how](AGENT_INSTALL.md)).
+The Mac app isn't notarized: the first time, right-click Pasala → *Open*.
+
 ## What it does
 
 Devices pair once by scanning a QR code; after that any of them can send to any other, on your home network

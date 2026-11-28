@@ -15,6 +15,12 @@ Schick Dateien zwischen deinem Mac, deinem iPhone, deinem Android und deinen Win
 > Nutzerin oder deinen Nutzer fragst und wie du Pasala auf dem Computer (macOS, Windows, Linux) und den Handys
 > (Android per USB oder ohne Kabel, iPhone mit Xcode) installierst, sie koppelst und dich per MCP verbindest.
 
+## Herunterladen
+
+Auf [der Website](https://tecnomanu.github.io/pasala/) oder im [neuesten Release](https://github.com/tecnomanu/pasala/releases/latest): Mac (Apple Silicon und Intel), Windows (`.msi`),
+Linux (`.deb` oder AppImage) und Android (`.apk`). Die iPhone-App baust du mit Xcode ([wie](AGENT_INSTALL.md)).
+Die Mac-App ist nicht notarisiert: beim ersten Mal Rechtsklick auf Pasala → *Öffnen*.
+
 ## Was es kann
 
 Die Geräte werden einmal per QR-Code gekoppelt; danach kann jedes jedem etwas schicken, im Heimnetz oder

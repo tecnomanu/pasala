@@ -15,6 +15,12 @@ Por el Wi-Fi de casa o por Tailscale. Sin nube, sin cuentas, sin telemetría.
 > tu usuario y cómo instalar Pasala en su computadora (macOS, Windows, Linux) y en sus celulares (Android por USB
 > o sin cable, iPhone con Xcode), vincularlos y conectarte por MCP.
 
+## Descargar
+
+En [la web](https://tecnomanu.github.io/pasala/) o en [la última versión](https://github.com/tecnomanu/pasala/releases/latest): Mac (Apple Silicon e Intel), Windows (`.msi`),
+Linux (`.deb` o AppImage) y Android (`.apk`). El iPhone se compila con Xcode ([cómo](AGENT_INSTALL.md)).
+La app de Mac no está notarizada: la primera vez, clic derecho sobre Pasala → *Abrir*.
+
 ## Qué hace
 
 Los dispositivos se vinculan una vez escaneando un QR y después cualquiera le manda a cualquiera, por la red
