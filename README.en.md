@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/brand/pasala-banner.png" width="720" alt="Pasala: Mac, iPhone, Android, Windows and Linux"></p>
+<p align="center"><img src="docs/brand/pasala-readme.png" width="720" alt="Pasala: Mac, iPhone, Android, Windows and Linux"></p>
 
 <p align="center"><a href="README.md">Español</a> · <b>English</b> · <a href="README.de.md">Deutsch</a></p>
 
