@@ -16,10 +16,13 @@
     "island.sending": "Sending to {n}",
     "island.sent": "Done, {n} has it now",
     "phone.photos": "Photos",
-    "phone.got": "From your Mac",
+    "island.dl": "Download for every platform",
+    "island.dlshort": "Download Pasala",
+    "island.dlhead": "Pick where to install it",
+    "sk.got": "{n} arrived",
     "phone.empty": "What you send shows up here.",
     "try.title": "Send a file from the island",
-    "try.lead": "Drag a file up to the island and drop it on the Android. You can also tap it.",
+    "try.lead": "Drag a file up to the island and drop it on a device. You can also tap it.",
     "file.pdf": "notes.pdf",
     "file.jpg": "beach.jpg",
     "file.txt": "list.txt",
@@ -78,7 +81,7 @@
     "ag.body": "Ask Claude, Codex or Cursor to read <a href=\"https://github.com/tecnomanu/pasala/blob/main/AGENT_INSTALL.md\">AGENT_INSTALL.md</a>. It has everything to install Pasala on your computer and phones, pair them and connect.",
     "foot": "Pasala is open source, MIT licensed.",
   };
-  const ES = { "island.arrived": "Llegó de Android", "island.done": "Llegaron 3 fotos", "island.sending": "Mandando a {n}", "island.sent": "Listo, ya lo tiene {n}", "bytes.of": "{a} de {b}" };
+  const ES = { "island.connected": "2 dispositivos conectados", "island.dl": "Descargar para todas las plataformas", "island.dlshort": "Descargar Pasala", "sk.got": "Llegó {n}", "island.arrived": "Llegó de Android", "island.done": "Llegaron 3 fotos", "island.sending": "Mandando a {n}", "island.sent": "Listo, ya lo tiene {n}", "bytes.of": "{a} de {b}" };
   document.querySelectorAll("[data-i18n]").forEach(el => { ES[el.dataset.i18n] = el.innerHTML; });
 
   const store = {
@@ -152,7 +155,7 @@
     els.forEach(el => io.observe(el));
   }
 
-  /* ---------- The island: fixed at the top, driven by the hero loop or by the visitor ---------- */
+  /* ---------- The island: fixed at the top; what it shows depends on the section in view ---------- */
   const NS = "http://www.w3.org/2000/svg";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -160,7 +163,10 @@
 
   const island = $("island");
   const trails = $("trails");
-  const idleText = island.querySelector(".island-text");
+  const links = $("links");
+  const stage = $("stage");
+  const ivDl = $("iv-dl");
+  const idleText = island.querySelector(".iv-idle .island-text");
   const idleThumb = island.querySelector(".island-thumb");
   const measure = idleText.cloneNode();
   measure.classList.add("measure");
@@ -176,23 +182,18 @@
   // The closed pill: as wide as what it says.
   function setIdle(key, thumb = null, n = "") {
     idle = { key, thumb, n };
-    const text = fmt(key, n);
+    const small = innerWidth <= 560;
+    const text = fmt(key === "island.dl" && small ? "island.dlshort" : key, n);
     idleText.textContent = text;
     measure.textContent = text;
     idleThumb.className = "island-thumb" + (thumb ? " " + thumb : "");
     island.classList.toggle("has-thumb", !!thumb);
-    const small = innerWidth <= 560;
+    island.classList.toggle("is-dl", key === "island.dl");
     const gap = small ? 7 : 9, pad = small ? 28 : 36, plane = small ? 13 : 15, th = small ? 17 : 20;
     const parts = thumb ? 4 : 3;
-    const w = measure.offsetWidth + plane + 7 + (thumb ? th : 0) + gap * (parts - 1) + pad + 10;
+    const w = measure.offsetWidth + plane + 9 + (thumb ? th : 0) + gap * (parts - 1) + pad + 10;
     island.style.setProperty("--pill-w", Math.max(small ? 170 : 210, Math.ceil(w)) + "px");
   }
-  onLang = () => {
-    setIdle(idle.key, idle.thumb, idle.n);
-    if (sendHeadState) $("send-head").textContent = fmt(sendHeadState.key, sendHeadState.n);
-  };
-  setView("idle");
-  setIdle("island.connected");
 
   function center(el) {
     const r = el.getBoundingClientRect();
@@ -203,34 +204,68 @@
     document.querySelectorAll(".flyer").forEach(f => f.remove());
   }
 
-  // A card flies along a dotted paper-plane trail, in window coordinates.
-  async function flyBetween({ from, to, cls = "", inner = "", start, end, bend = 120, duration = 950 }) {
-    const path = document.createElementNS(NS, "path");
-    const cx = (from.x + to.x) / 2 + bend;
-    const cy = Math.min(from.y, to.y) + Math.abs(from.y - to.y) * 0.15;
-    path.setAttribute("d", `M${from.x},${from.y} Q${cx},${cy} ${to.x},${to.y}`);
-    trails.appendChild(path);
-    const len = path.getTotalLength();
-    path.animate([{ opacity: 0 }, { opacity: .9 }], { duration: 200, fill: "forwards" });
-    const dash = path.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: -66 }], { duration: 900, iterations: Infinity });
+  /* Curves are recomputed every frame from where the elements are now,
+     so a trail stays tied to both ends while the page scrolls. */
+  const ease = p => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+  function curve(a, b, bend, shape) {
+    if (shape === "s") {
+      const my = (a.y + b.y) / 2, c1 = { x: a.x, y: my }, c2 = { x: b.x, y: my };
+      return {
+        d: `M${a.x},${a.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${b.x},${b.y}`,
+        at: p => {
+          const u = 1 - p;
+          return { x: u * u * u * a.x + 3 * u * u * p * c1.x + 3 * u * p * p * c2.x + p * p * p * b.x,
+                   y: u * u * u * a.y + 3 * u * u * p * c1.y + 3 * u * p * p * c2.y + p * p * p * b.y };
+        },
+      };
+    }
+    const c = { x: (a.x + b.x) / 2 + bend, y: Math.min(a.y, b.y) + Math.abs(a.y - b.y) * 0.15 };
+    return {
+      d: `M${a.x},${a.y} Q${c.x},${c.y} ${b.x},${b.y}`,
+      at: p => ({ x: (1 - p) ** 2 * a.x + 2 * (1 - p) * p * c.x + p * p * b.x,
+                  y: (1 - p) ** 2 * a.y + 2 * (1 - p) * p * c.y + p * p * b.y }),
+    };
+  }
 
+  // A card flies from one element to another along a dotted trail.
+  function flyBetween({ from, to, cls = "", inner = "", start, end, bend = 120, duration = 950, shape = "q", trail = true }) {
+    const path = trail ? trails.appendChild(document.createElementNS(NS, "path")) : null;
     const f = document.createElement("div");
     f.className = "flyer " + cls;
     f.innerHTML = inner;
-    f.style.cssText = `left:${from.x - start.w / 2}px;top:${from.y - start.h / 2}px;width:${start.w}px;height:${start.h}px`;
     document.body.appendChild(f);
-    const frames = [];
-    const N = 24, sx = end.w / start.w, sy = end.h / start.h, dir = Math.sign(bend) || 1;
-    for (let k = 0; k <= N; k++) {
-      const p = k / N;
-      const pt = path.getPointAtLength(len * p);
-      const rot = Math.sin(p * Math.PI) * 12 * dir;
-      frames.push({ transform: `translate(${pt.x - from.x}px, ${pt.y - from.y}px) scale(${1 + (sx - 1) * p}, ${1 + (sy - 1) * p}) rotate(${rot}deg)` });
-    }
-    await f.animate(frames, { duration, easing: "cubic-bezier(.45,.05,.3,1)", fill: "forwards" }).finished.catch(() => {});
-    f.remove();
-    path.animate([{ opacity: .9 }, { opacity: 0 }], { duration: 450, fill: "forwards" }).finished
-      .then(() => { dash.cancel(); path.remove(); }).catch(() => {});
+    const dir = Math.sign(bend) || 1;
+    return new Promise(resolve => {
+      const t0 = performance.now();
+      const frame = now => {
+        if (!f.isConnected) { path?.remove(); return resolve(); }
+        const raw = Math.min(1, (now - t0) / duration), p = ease(raw);
+        const c = curve(from(), to(), bend, shape);
+        if (path) { path.setAttribute("d", c.d); path.style.opacity = String(Math.min(1, (now - t0) / 200) * .9); }
+        const pt = c.at(p);
+        const w = start.w + (end.w - start.w) * p, h = start.h + (end.h - start.h) * p;
+        f.style.width = w + "px";
+        f.style.height = h + "px";
+        f.style.transform = `translate(${pt.x - w / 2}px, ${pt.y - h / 2}px) rotate(${Math.sin(raw * Math.PI) * 12 * dir}deg)`;
+        if (raw < 1) return requestAnimationFrame(frame);
+        f.remove();
+        resolve();
+        if (path) fadePath(path, () => curve(from(), to(), bend, shape).d);
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+  function fadePath(path, d) {
+    const t0 = performance.now();
+    const frame = now => {
+      if (!path.isConnected) return;
+      const k = (now - t0) / 450;
+      if (k >= 1) return path.remove();
+      path.setAttribute("d", d());
+      path.style.opacity = String(.9 * (1 - k));
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
 
   function fillRing(slot, ms, ok, onProgress) {
@@ -248,7 +283,7 @@
     });
   }
 
-  /* ---------- Hero loop: devices, then three photos from the phone ---------- */
+  /* ---------- Hero loop: the phone picks three photos and throws them into the island ---------- */
   const hero = $("hero");
   const sheet = $("sheet");
   const target = $("target-mac");
@@ -259,10 +294,8 @@
   const count = $("count");
   const recvHead = $("recv-head");
 
-  let owner = null;      // "hero" | "user" | null
+  let owner = null; // "hero" | "user" | null
   let runId = 0;
-  let phase = "intro";
-  let heroVisible = false;
 
   function resetHeroPhone() {
     sheet.classList.remove("up");
@@ -283,16 +316,20 @@
   }
 
   async function flyPhoto(i, ok) {
-    const from = center(photos[i]);
-    const to = center(slots[i]);
-    photos[i].classList.add("gone");
-    await flyBetween({ from, to, cls: kinds[i], start: { w: from.w, h: from.h }, end: { w: to.w, h: to.h }, bend: 120 + (i - 1) * 90 });
+    const el = photos[i], slot = slots[i];
+    const a = el.getBoundingClientRect(), b = slot.getBoundingClientRect();
+    el.classList.add("gone");
+    await flyBetween({
+      from: () => center(el), to: () => center(slot), cls: kinds[i],
+      start: { w: a.width, h: a.height }, end: { w: b.width, h: b.height },
+      bend: 120 + (i - 1) * 90, duration: 760,
+    });
     if (!ok()) return;
     const ph = document.createElement("div");
     ph.className = "photo " + kinds[i];
-    slots[i].prepend(ph);
-    slots[i].classList.add("has-photo");
-    slots[i].animate([{ transform: "scale(.8)" }, { transform: "scale(1.08)" }, { transform: "scale(1)" }], { duration: 420, easing: "cubic-bezier(.34,1.56,.64,1)" });
+    slot.prepend(ph);
+    slot.classList.add("has-photo");
+    slot.animate([{ transform: "scale(.8)" }, { transform: "scale(1.08)" }, { transform: "scale(1)" }], { duration: 420, easing: "cubic-bezier(.34,1.56,.64,1)" });
   }
 
   async function heroLoop() {
@@ -300,81 +337,156 @@
     owner = "hero";
     const ok = () => id === runId;
     while (ok()) {
-      phase = "intro";
       clearFx(); resetHeroPhone(); resetRecv();
       setView("idle"); setIdle("island.connected");
-      await sleep(1300); if (!ok()) return;
-      // Like hovering the island: your devices, online.
-      setView("devices");
-      await sleep(2200); if (!ok()) return;
-      setView("idle");
-      await sleep(700); if (!ok()) return;
+      await sleep(450); if (!ok()) return;
 
-      phase = "recv";
-      for (let i = 0; i < 3; i++) { photos[i].classList.add("picked"); await sleep(240); if (!ok()) return; }
-      await sleep(250);
+      for (let i = 0; i < 3; i++) { photos[i].classList.add("picked"); await sleep(160); if (!ok()) return; }
       sheet.classList.add("up");
-      await sleep(750); if (!ok()) return;
+      await sleep(520); if (!ok()) return;
       target.classList.add("tap");
-      await sleep(360); if (!ok()) return;
+      await sleep(260); if (!ok()) return;
       sheet.classList.remove("up");
       photos.forEach(p => p.classList.remove("picked"));
       setView("recv");
-      await sleep(650); if (!ok()) return;
+      await sleep(360); if (!ok()) return;
 
       const progress = [0, 0, 0];
-      const rings = [];
+      const jobs = [];
       for (let i = 0; i < 3; i++) {
-        await flyPhoto(i, ok); if (!ok()) return;
-        rings.push(fillRing(slots[i], 900 + i * 350, ok, p => {
+        jobs.push(flyPhoto(i, ok).then(() => ok() && fillRing(slots[i], 620 + i * 220, ok, p => {
           progress[i] = p;
           bar.style.width = (progress.reduce((a, b) => a + b, 0) / 3 * 100) + "%";
           if (p >= 1) { slots[i].classList.add("done"); count.textContent = String(slots.filter(s => s.classList.contains("done")).length); }
-        }));
-        await sleep(180);
+        })));
+        await sleep(170); if (!ok()) return;
       }
-      await Promise.all(rings); if (!ok()) return;
+      await Promise.all(jobs); if (!ok()) return;
       bar.parentElement.classList.add("done");
       recvHead.dataset.i18n = "island.arrived";
       recvHead.innerHTML = t("island.arrived");
-      await sleep(2000); if (!ok()) return;
+      await sleep(1500); if (!ok()) return;
 
       setView("idle");
       setIdle("island.done", "p-sunset");
       photos.forEach(p => p.classList.remove("gone"));
-      phase = "done";
-      await sleep(3400);
+      await sleep(2200);
     }
   }
-
-  // Out of view: stop and leave the pill showing how that step ends.
   function stopHero() {
     if (owner !== "hero") return;
     runId++;
     owner = null;
     clearFx(); resetHeroPhone(); resetRecv();
-    setView("idle");
-    if (phase === "recv" || phase === "done") setIdle("island.done", "p-sunset");
-    else setIdle("island.connected");
   }
 
-  if (!reduce) {
-    new IntersectionObserver(([e]) => {
-      heroVisible = e.isIntersecting && e.intersectionRatio >= 0.2;
-      if (heroVisible && owner === null && !document.hidden) heroLoop();
-      else if (!heroVisible) stopHero();
-    }, { threshold: [0, 0.2, 0.5] }).observe(hero);
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) stopHero();
-      else if (heroVisible && owner === null) heroLoop();
+  /* ---------- Devices on the page: each has a small notch of its own ---------- */
+  const sk = { laptop: $("sk-laptop"), android: $("sk-android") };
+  const linkPaths = { laptop: $("link-laptop"), android: $("link-android") };
+  function skStart(el, kind) {
+    el.classList.remove("got");
+    el.classList.add("open");
+    el.querySelector(".dfile-icon").className = "dfile-icon k-" + kind;
+    el.querySelector(".sk-bar i").style.width = "0";
+  }
+  function skGot(el, fname) {
+    el.dataset.fname = fname;
+    el.querySelector(".sk-text").textContent = fmt("sk.got", fname);
+    el.classList.add("got");
+  }
+  function skClose(el) { el.classList.remove("open", "got"); delete el.dataset.fname; }
+
+  // From the island (left half to the laptop, right half to the phone) down to each device's notch.
+  function drawLinks() {
+    const r = island.getBoundingClientRect();
+    [["laptop", .27], ["android", .73]].forEach(([dev, fx]) => {
+      const a = { x: r.left + r.width * fx, y: r.bottom - 2 };
+      linkPaths[dev].setAttribute("d", curve(a, center(sk[dev]), 0, "s").d);
     });
   }
+  let linkRaf = 0, linksUntil = 0;
+  function linkLoop() {
+    if (zone !== "try" && performance.now() > linksUntil) { linkRaf = 0; return; }
+    drawLinks();
+    linkRaf = requestAnimationFrame(linkLoop);
+  }
+
+  /* ---------- Sections: hero, try it, demo, and from the platforms down ---------- */
+  const zoneEls = [["hero", hero], ["try", $("probalo")], ["demo", document.querySelector(".demo")], ["dl", $("plataformas")]];
+  let zone = null;
+  let busy = false;
+
+  function zoneNow() {
+    const y = innerHeight * 0.5;
+    let z = "hero";
+    for (const [name, el] of zoneEls) if (el.getBoundingClientRect().top <= y) z = name;
+    return z;
+  }
+  // What the island shows while nobody is using it.
+  function restView() {
+    if (zone === "try") setView("devices");
+    else { setView("idle"); setIdle(zone === "dl" ? "island.dl" : "island.connected"); }
+  }
+  function enterZone(z) {
+    if (z !== zone && zone === "try") linksUntil = performance.now() + 700;
+    zone = z;
+    links.classList.toggle("show", z === "try");
+    stage.classList.toggle("live", z === "try");
+    island.setAttribute("aria-hidden", z === "dl" ? "false" : "true");
+    ivDl.inert = z !== "dl";
+    if (!linkRaf) linkRaf = requestAnimationFrame(linkLoop);
+    if (busy) return;
+    if (z === "hero" && !reduce && !document.hidden) { if (owner !== "hero") heroLoop(); return; }
+    stopHero();
+    owner = null;
+    restView();
+  }
+
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const z = zoneNow();
+      if (z !== zone) enterZone(z);
+    });
+  };
+  addEventListener("scroll", onScroll, { passive: true });
+  addEventListener("resize", () => { onScroll(); if (island.dataset.view === "idle") setIdle(idle.key, idle.thumb, idle.n); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { stopHero(); if (!busy) restView(); }
+    else if (!busy) { zone = null; enterZone(zoneNow()); }
+  });
+
+  onLang = () => {
+    setIdle(idle.key, idle.thumb, idle.n);
+    if (sendHeadState) $("send-head").textContent = fmt(sendHeadState.key, sendHeadState.n);
+    Object.values(sk).forEach(el => { if (el.dataset.fname) el.querySelector(".sk-text").textContent = fmt("sk.got", el.dataset.fname); });
+  };
+  setView("idle");
+  setIdle("island.connected");
+
+  /* ---------- Downloads: from the platforms down, the pill opens into one button per system ---------- */
+  const yours = os && ivDl.querySelector(`.dl-btn[data-os="${os}"]`);
+  if (yours) yours.classList.add("is-yours");
+  let lastPointer = "mouse";
+  const openDl = () => { if (zone === "dl" && !busy) setView("dl"); };
+  const closeDl = () => { if (zone === "dl" && island.dataset.view === "dl") restView(); };
+  island.addEventListener("pointerdown", e => { lastPointer = e.pointerType; });
+  island.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") openDl(); });
+  island.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !island.contains(document.activeElement)) closeDl(); });
+  island.addEventListener("click", e => {
+    if (zone !== "dl" || lastPointer === "mouse" || e.target.closest("a")) return;
+    island.dataset.view === "dl" ? closeDl() : openDl();
+  });
+  island.addEventListener("focusin", openDl);
+  island.addEventListener("focusout", e => { if (!island.contains(e.relatedTarget)) closeDl(); });
+  document.addEventListener("pointerdown", e => { if (!island.contains(e.target)) closeDl(); });
 
   /* ---------- Try it: drag a file from the laptop to the island ---------- */
   const files = [...document.querySelectorAll(".dfile")];
   const dropTiles = [...island.querySelectorAll(".drop-tile")];
-  const miniPhone = $("mini-phone");
-  const toast = $("mini-toast");
   const list = $("mini-list");
   const sendHead = $("send-head");
   const sendSlot = $("send-slot");
@@ -382,7 +494,6 @@
   const sendName = $("send-name");
   const sendBytes = $("send-bytes");
   const sendBar = $("send-bar");
-  let busy = false;
 
   const size = v => v >= 1
     ? (lang === "es" ? v.toFixed(1).replace(".", ",") : v.toFixed(1)) + " MB"
@@ -390,14 +501,14 @@
   const bytes = (a, b) => t("bytes.of").replace("{a}", size(a)).replace("{b}", size(b));
 
   function takeIsland() {
-    if (owner === "hero") { runId++; clearFx(); resetHeroPhone(); resetRecv(); }
+    stopHero();
     owner = "user";
   }
   function releaseIsland() {
     owner = null;
-    setTimeout(() => {
-      if (owner === null && heroVisible && !reduce && !document.hidden) heroLoop();
-    }, 2600);
+    busy = false;
+    zone = null;
+    enterZone(zoneNow());
   }
 
   function makeGhost(btn) {
@@ -427,79 +538,77 @@
     return hit;
   }
   function clearHot() { dropTiles.forEach(tl => tl.classList.remove("hot")); }
+  // Dropped on the island but between tiles: the side it fell on.
+  function nearestTile(x) {
+    const r = island.getBoundingClientRect();
+    return x < r.left + r.width / 2 ? $("drop-laptop") : $("drop-android");
+  }
 
-  // The file lands in the island, then goes to the device.
+  // The file lands in the island, then rides the dotted line down to the device's notch.
   async function send(btn, g, tile) {
     busy = true;
+    const dev = tile.dataset.dev;
     const name = tile.dataset.name;
     const kind = btn.dataset.kind;
     const total = Number(btn.dataset.size);
+    const fname = btn.querySelector(".dfile-name").textContent;
+    const notch = sk[dev];
     clearHot();
     sendHeadState = { key: "island.sending", n: name };
     sendHead.textContent = fmt("island.sending", name);
     sendIcon.className = "dfile-icon k-" + kind;
-    sendName.textContent = btn.querySelector(".dfile-name").textContent;
+    sendName.textContent = fname;
     sendBytes.textContent = bytes(0, total);
     sendBar.style.width = "0";
     sendBar.parentElement.classList.remove("done");
     sendSlot.className = "slot";
     sendSlot.querySelector(".ring-fill").style.strokeDashoffset = 94.25;
     setView("send");
-    await sleep(340);
+    await sleep(320);
 
     const to = center(sendSlot);
     const gc = center(g);
     await g.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${to.x - gc.x}px, ${to.y - gc.y}px) scale(.75)`, opacity: .2 }],
-      { duration: 380, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" }).finished.catch(() => {});
+      { duration: 360, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" }).finished.catch(() => {});
     g.remove();
     sendSlot.classList.add("has-photo");
-    await sleep(200);
+    await sleep(160);
 
-    const from = center(sendSlot);
-    let dest;
-    if (name === "Android") {
-      const r = miniPhone.getBoundingClientRect();
-      dest = { x: r.left + r.width / 2, y: r.top + r.height * 0.3 };
-    } else {
-      dest = { x: innerWidth + 60, y: from.y + 120 };
-    }
+    skStart(notch, kind);
+    linkPaths[dev].classList.add("on");
     const flight = flyBetween({
-      from, to: dest, cls: "doc", inner: `<span class="dfile-icon k-${kind}"></span>`,
-      start: { w: 40, h: 49 }, end: { w: 30, h: 37 }, bend: -90, duration: 1300,
+      from: () => center(sendSlot), to: () => center(notch), cls: "doc", inner: `<span class="dfile-icon k-${kind}"></span>`,
+      start: { w: 40, h: 49 }, end: { w: 20, h: 25 }, shape: "s", trail: false, duration: 1300,
     });
     await fillRing(sendSlot, 1300, () => true, p => {
       sendBar.style.width = (p * 100) + "%";
       sendBytes.textContent = bytes(p * total, total);
+      notch.querySelector(".sk-bar i").style.width = (p * 100) + "%";
     });
     await flight;
+    linkPaths[dev].classList.remove("on");
 
     sendSlot.classList.add("done");
     sendBar.parentElement.classList.add("done");
     sendHeadState = { key: "island.sent", n: name };
     sendHead.textContent = fmt("island.sent", name);
-    if (name === "Android") {
-      const fname = btn.querySelector(".dfile-name").textContent;
-      $("toast-icon").className = "dfile-icon k-" + kind;
-      $("toast-name").textContent = fname;
-      toast.classList.add("show");
-      setTimeout(() => toast.classList.remove("show"), 2200);
+    skGot(notch, fname);
+    if (dev === "android") {
       const li = document.createElement("li");
       li.innerHTML = `<span class="dfile-icon k-${kind}"></span><span></span>`;
       li.lastChild.textContent = fname;
       list.prepend(li);
       while (list.children.length > 4) list.lastChild.remove();
     }
-    await sleep(1800);
+    setTimeout(() => { if (notch.dataset.fname === fname) skClose(notch); }, 2600);
+    await sleep(1500);
 
     sendHeadState = null;
-    setView("idle");
-    setIdle("island.sent", "k-" + kind, name);
     btn.classList.remove("lifted");
-    busy = false;
     releaseIsland();
   }
 
-  // Tap, click or keyboard: play the same drag by itself.
+  // Tap, click or keyboard: play the same drag by itself, to the phone.
   async function autoSend(btn) {
     if (busy) return;
     busy = true;
@@ -530,7 +639,6 @@
       const move = ev => {
         if (!g && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 6) {
           takeIsland();
-          setView("idle");
           g = makeGhost(btn);
           btn.classList.add("lifted");
         }
@@ -538,7 +646,7 @@
         placeGhost(g, ev.clientX, ev.clientY);
         const near = nearIsland(ev.clientX, ev.clientY);
         if (near && island.dataset.view !== "drop") setView("drop");
-        if (!near && island.dataset.view === "drop") { setView("idle"); clearHot(); }
+        if (!near && island.dataset.view === "drop") { clearHot(); restView(); }
         if (near) hotTile(ev.clientX, ev.clientY);
       };
       const up = ev => {
@@ -547,7 +655,7 @@
         btn.removeEventListener("pointercancel", up);
         if (!g) { if (ev.type === "pointerup") autoSend(btn); return; }
         if (ev.type === "pointerup" && island.dataset.view === "drop") {
-          send(btn, g, hotTile(ev.clientX, ev.clientY) || $("drop-android"));
+          send(btn, g, hotTile(ev.clientX, ev.clientY) || nearestTile(ev.clientX));
           return;
         }
         // Dropped somewhere else: the file goes back to the desktop.
@@ -556,7 +664,6 @@
         placeGhost(g, c.x, c.y);
         setTimeout(() => { g.remove(); btn.classList.remove("lifted"); }, 360);
         clearHot();
-        setView("idle");
         releaseIsland();
       };
       btn.addEventListener("pointermove", move);
@@ -566,4 +673,6 @@
     // Keyboard (Enter/Space): no pointer events, just the click.
     btn.addEventListener("click", e => { if (e.detail === 0) autoSend(btn); });
   });
+
+  enterZone(zoneNow());
 })();
