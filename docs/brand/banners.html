@@ -1,0 +1,153 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Source of pasala-og.png (?v=b, 1200x630, link previews) and pasala-banner.png (?v=c, 1440x480, README).
+     ?v=a is an unused layout. Render with headless Chrome, for example:
+     "Google Chrome" --headless=new --hide-scrollbars --force-device-scale-factor=1 --virtual-time-budget=4000 \
+       --window-size=1200,630 --screenshot=pasala-og.png "file://$PWD/banners.html?v=b" -->
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=block" rel="stylesheet">
+<style>
+:root{--ink:#0E0F1A;--lav:#E4DCFF;--mint:#3DFFB0;--orange:#FF6B3D;--violet:#7C5CFF;--dim:rgba(228,220,255,.62)}
+*{box-sizing:border-box;margin:0}
+html,body{width:var(--w);height:var(--h);overflow:hidden;background:var(--ink);font-family:"Plus Jakarta Sans",sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.card{position:relative;width:var(--w);height:var(--h);overflow:hidden;
+  background:radial-gradient(ellipse 60% 80% at 0% 100%,rgba(255,107,61,.30),transparent 60%),radial-gradient(ellipse 70% 90% at 100% 0%,rgba(124,92,255,.45),transparent 60%),linear-gradient(120deg,#22161c,#13131f 45%,#221d45)}
+.card::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,rgba(255,255,255,.05) 1px,transparent 1.5px) 0 0/22px 22px;mask:linear-gradient(#000,transparent 80%)}
+
+/* ---------- laptop ---------- */
+.laptop{position:absolute;z-index:1}
+.lscreen{padding:14px 14px 18px;border-radius:24px 24px 6px 6px;background:#05060c;box-shadow:0 0 0 1.5px rgba(255,255,255,.09),0 50px 120px -30px rgba(0,0,0,.9),0 0 120px -40px rgba(124,92,255,.7)}
+.desk{position:relative;aspect-ratio:16/10;border-radius:9px;overflow:hidden;
+  background:radial-gradient(ellipse at 85% 115%,rgba(255,107,61,.45),transparent 55%),radial-gradient(ellipse at 5% -10%,rgba(124,92,255,.55),transparent 60%),#141527}
+.menubar{position:absolute;inset:0 0 auto;height:26px;background:rgba(0,0,0,.35)}
+.lbase{height:20px;margin:0 -5%;border-radius:3px 3px 20px 20px;background:linear-gradient(#3a3c57,#17182a);position:relative}
+.lbase::after{content:"";position:absolute;top:0;left:50%;width:18%;height:7px;transform:translateX(-50%);border-radius:0 0 9px 9px;background:#0e0f1a}
+.files{position:absolute;left:30px;top:170px;display:grid;grid-template-columns:repeat(2,86px);gap:16px 10px}
+.f{display:grid;justify-items:center;gap:7px;font-size:13px;font-weight:600;color:rgba(255,255,255,.85)}
+.ic{position:relative;width:46px;height:57px;border-radius:7px 15px 7px 7px}
+.ic b{position:absolute;left:0;right:0;bottom:7px;text-align:center;font-size:10px;font-weight:800;color:#fff}
+.k-pdf{background:linear-gradient(160deg,#FF8A5B,#FF6B3D)}
+.k-jpg,.p-sea{background:radial-gradient(ellipse at 30% 115%,#3DFFB0 0 35%,transparent 36%),linear-gradient(180deg,#8EC5FF 0%,#4B8CFF 55%,#2E5BD8 100%)}
+.k-mp4{background:linear-gradient(160deg,#7C5CFF,#4a2fb8)}
+.k-mp4::before{content:"";position:absolute;left:50%;top:40%;transform:translate(-40%,-50%);border-left:13px solid #fff;border-top:9px solid transparent;border-bottom:9px solid transparent}
+.k-txt{background:repeating-linear-gradient(180deg,transparent 0 8px,rgba(14,15,26,.25) 8px 10px) 9px 12px/28px 30px no-repeat,var(--lav)}
+.k-txt b{color:var(--ink)}
+.p-sunset{background:radial-gradient(circle at 68% 62%,#FFD36E 0 13%,transparent 14%),linear-gradient(180deg,#FF8A5B 0%,#C45BFF 62%,#3B2A7A 63%,#241A52 100%)}
+.p-night{background:radial-gradient(circle at 26% 30%,#fff 0 4%,transparent 5%),radial-gradient(circle at 70% 22%,rgba(255,255,255,.8) 0 2%,transparent 3%),linear-gradient(170deg,#2A1F6B 0%,#7C5CFF 70%,#FF6B3D 100%)}
+
+/* island on the laptop, open */
+.isl{position:absolute;top:0;left:50%;transform:translateX(-50%);width:330px;padding:14px 20px 16px;background:#000;border-radius:0 0 28px 28px;box-shadow:0 20px 60px -16px rgba(124,92,255,.8)}
+.isl::before,.isl::after{content:"";position:absolute;top:0;width:14px;height:14px}
+.isl::before{left:-14px;background:radial-gradient(circle at 0 100%,transparent 13.5px,#000 14px)}
+.isl::after{right:-14px;background:radial-gradient(circle at 100% 100%,transparent 13.5px,#000 14px)}
+.isl-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800}
+.isl-h img{width:14px;height:14px}
+.isl-h span{color:rgba(255,255,255,.5);font-weight:600;font-size:12px}
+.slots{display:flex;gap:10px;margin-top:11px}
+.slot{width:56px;height:56px;border-radius:13px;outline:1.5px solid rgba(61,255,176,.75);box-shadow:0 0 16px -4px rgba(61,255,176,.6)}
+.slot.empty{outline:1px dashed rgba(255,255,255,.2);box-shadow:none;background:rgba(255,255,255,.06);display:grid;place-items:center}
+.ring{width:26px;height:26px;border-radius:50%;background:conic-gradient(var(--mint) 0 62%,rgba(255,255,255,.15) 0);mask:radial-gradient(circle,transparent 9px,#000 9.5px)}
+.bar{margin-top:12px;height:4px;border-radius:4px;background:rgba(255,255,255,.1)}
+.bar i{display:block;height:100%;width:72%;border-radius:4px;background:linear-gradient(90deg,var(--orange),var(--violet))}
+
+/* ---------- phone ---------- */
+.phone{position:absolute;z-index:2;width:270px;aspect-ratio:9/18.5;border-radius:46px;padding:11px;background:linear-gradient(160deg,#2f3150,#11121e);box-shadow:0 0 0 1.5px rgba(255,255,255,.1),0 50px 100px -30px rgba(0,0,0,.95),0 0 90px -30px rgba(124,92,255,.6)}
+.pscreen{position:relative;height:100%;border-radius:36px;overflow:hidden;background:#0b0c14}
+.dyn{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:84px;height:24px;border-radius:99px;background:#000;display:flex;align-items:center;justify-content:flex-end;padding-right:9px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint),0 0 3px var(--mint)}
+.papp{padding:46px 16px 10px;font-size:16px;font-weight:800}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:0 7px}
+.ph{aspect-ratio:1;border-radius:7px;position:relative}
+.ph.sel{box-shadow:0 0 0 3px var(--mint);transform:scale(.9)}
+.ph.sel::after{content:"";position:absolute;top:5px;right:5px;width:15px;height:15px;border-radius:50%;background:var(--mint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%230E0F1A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/11px no-repeat}
+.ph.gone{opacity:.28}
+.g1{background:linear-gradient(135deg,#2a2c44,#3a3d5c)}.g2{background:linear-gradient(135deg,#3a2f4a,#5a3f5c)}.g3{background:linear-gradient(135deg,#20314a,#2f4a5c)}
+.g4{background:radial-gradient(circle at 40% 40%,#FFB38A 0 18%,transparent 19%),linear-gradient(160deg,#3a2a5c,#6a4a8c)}.g5{background:linear-gradient(180deg,#2E5BD8,#1a2a5c 60%,#0f1530)}
+.g6{background:radial-gradient(ellipse at 50% 120%,#3DFFB0 0 40%,transparent 41%),linear-gradient(180deg,#24304a,#1a2238)}.g7{background:linear-gradient(135deg,#5a3f5c,#FF6B3D 140%)}
+.g8{background:linear-gradient(200deg,#20314a,#4B8CFF 160%)}.g9{background:radial-gradient(circle at 70% 30%,#E4DCFF 0 10%,transparent 11%),linear-gradient(170deg,#2a2c44,#7C5CFF 150%)}
+
+/* ---------- trail + flying things ---------- */
+svg.trail{position:absolute;inset:0;width:100%;height:100%;z-index:3;overflow:visible;pointer-events:none}
+.trail path{fill:none;stroke:var(--mint);stroke-width:7;stroke-linecap:round;stroke-dasharray:.01 17;filter:drop-shadow(0 0 6px rgba(61,255,176,.6))}
+.trail path.faint{stroke-opacity:.35;filter:none;stroke-width:5}
+.fly{position:absolute;z-index:4;border-radius:14px;box-shadow:0 20px 40px -12px rgba(0,0,0,.85),0 0 0 2px rgba(255,255,255,.12)}
+.plane{position:absolute;z-index:4;width:64px;height:64px;filter:drop-shadow(0 10px 20px rgba(0,0,0,.6))}
+
+/* ---------- front: logo + name + chips ---------- */
+.front{position:absolute;z-index:6;display:flex;align-items:center;gap:30px}
+.logo{width:150px;height:150px;border-radius:36px;box-shadow:0 24px 60px -16px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.12)}
+.name{font-size:118px;font-weight:800;letter-spacing:-.045em;line-height:.9}
+.plats{margin-top:16px;display:flex;align-items:center;gap:14px;font-size:30px;font-weight:500;color:rgba(228,220,255,.82);white-space:nowrap}
+.plats i{width:9px;height:9px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint)}
+.chips{position:absolute;z-index:6;display:flex;gap:12px}
+.chip{padding:9px 22px;border-radius:99px;font-size:24px;font-weight:600;color:var(--lav);background:rgba(14,15,26,.6);border:1.5px solid rgba(228,220,255,.3);backdrop-filter:blur(6px)}
+.scrim{position:absolute;z-index:5;inset:0;pointer-events:none}
+</style></head>
+<body><div class="card" id="card"></div>
+<script>
+const v = new URLSearchParams(location.search).get("v") || "a";
+const SZ = { a:[1200,630], b:[1200,630], c:[1440,480] }[v];
+document.documentElement.style.setProperty("--w", SZ[0]+"px");
+document.documentElement.style.setProperty("--h", SZ[1]+"px");
+const ICON = `<svg class="logo-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF6B3D"/><stop offset="1" stop-color="#7C5CFF"/></linearGradient></defs><rect width="100" height="100" rx="23" fill="url(#g)"/><path d="M12 90 Q16 64 38 62" fill="none" stroke="#3DFFB0" stroke-width="7.5" stroke-linecap="round" stroke-dasharray="0.01 11.5"/><path d="M86 14 L44 56 L57 86 Z" fill="#E4DCFF" stroke="#E4DCFF" stroke-width="4" stroke-linejoin="round"/><path d="M86 14 L44 56 L46 71 Z" fill="#B9A6FF" stroke="#B9A6FF" stroke-width="3" stroke-linejoin="round"/><path d="M86 14 L14 45 L44 56 Z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>`;
+const MARK = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><path d="M86 14 L44 56 L57 86 Z" fill="#E4DCFF" stroke="#E4DCFF" stroke-width="4" stroke-linejoin="round"/><path d="M86 14 L44 56 L46 71 Z" fill="#B9A6FF" stroke="#B9A6FF" stroke-width="3" stroke-linejoin="round"/><path d="M86 14 L14 45 L44 56 Z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>`;
+const markUri = "data:image/svg+xml," + encodeURIComponent(MARK);
+
+const laptop = (style, w) => `<div class="laptop" style="${style};width:${w}px"><div class="lscreen"><div class="desk">
+  <div class="menubar"></div>
+  <div class="isl"><div class="isl-h"><img src="${markUri}">Llegando de Android <span>2 de 3</span></div>
+    <div class="slots"><div class="slot p-sunset"></div><div class="slot p-sea"></div><div class="slot empty"><div class="ring"></div></div></div>
+    <div class="bar"><i></i></div></div>
+  <div class="files">
+    <div class="f"><div class="ic k-pdf"><b>PDF</b></div>notas.pdf</div>
+    <div class="f"><div class="ic k-txt"><b>TXT</b></div>lista.txt</div>
+    <div class="f"><div class="ic k-jpg"></div>playa.jpg</div>
+    <div class="f"><div class="ic k-mp4"></div>video.mp4</div>
+  </div></div></div><div class="lbase"></div></div>`;
+const phone = style => `<div class="phone" style="${style}"><div class="pscreen"><div class="dyn"><span class="dot"></span></div>
+  <p class="papp">Fotos</p><div class="gal">
+  <div class="ph p-sunset sel gone"></div><div class="ph p-sea sel gone"></div><div class="ph p-night sel"></div>
+  <div class="ph g1"></div><div class="ph g2"></div><div class="ph g3"></div><div class="ph g4"></div><div class="ph g5"></div><div class="ph g6"></div>
+  <div class="ph g7"></div><div class="ph g8"></div><div class="ph g9"></div><div class="ph g1"></div><div class="ph g3"></div><div class="ph g2"></div>
+  </div></div></div>`;
+const front = (style, size = 1) => `<div class="front" style="${style};transform-origin:left center;transform:scale(${size})">
+  <div class="logo">${ICON}</div>
+  <div><div class="name">Pasala</div><div class="plats">Mac <i></i> iPhone <i></i> Android <i></i> Windows <i></i> Linux</div></div></div>`;
+const chips = style => `<div class="chips" style="${style}"><span class="chip">LAN</span><span class="chip">Tailscale</span><span class="chip">MCP</span></div>`;
+const trail = (d, extra = "") => `<svg class="trail" viewBox="0 0 ${SZ[0]} ${SZ[1]}">${extra}<path d="${d}"/></svg>`;
+const fly = (cls, x, y, w, rot) => `<div class="fly ${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${w}px;transform:rotate(${rot}deg)"></div>`;
+const plane = (x, y, rot, s = 64) => `<img class="plane" src="${markUri}" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px;transform:rotate(${rot}deg)">`;
+
+let html = "";
+if (v === "a") {
+  // Devices fill the lower half, cropped by the edges; the name sits on top, centered.
+  html += laptop("left:-90px;top:300px;transform:rotate(-4deg)", 720);
+  html += phone("left:930px;top:250px;transform:rotate(8deg)");
+  html += trail("M1000,400 C900,260 700,260 640,330 S470,420 330,360", `<path class="faint" d="M330,360 C300,345 290,335 282,322"/>`);
+  html += fly("p-night", 720, 255, 74, -10);
+  html += plane(470, 360, -30, 54);
+  html += `<div class="scrim" style="background:radial-gradient(ellipse 55% 45% at 50% 30%,rgba(14,15,26,.82),transparent 75%)"></div>`;
+  html += front("left:178px;top:58px", .86);
+  html += chips("right:40px;top:34px;transform:scale(.8);transform-origin:right top");
+} else if (v === "b") {
+  // Name on the left, devices passing files on the right, laptop cut by the edge.
+  html += laptop("left:640px;top:110px;transform:rotate(3deg)", 760);
+  html += phone("left:520px;top:300px;transform:rotate(-9deg);width:220px");
+  html += trail("M640,330 C690,150 800,90 905,120");
+  html += fly("p-night", 735, 120, 64, 12);
+  html += `<div class="scrim" style="background:linear-gradient(90deg,rgba(14,15,26,.92) 0%,rgba(14,15,26,.75) 38%,transparent 56%)"></div>`;
+  html += front("left:60px;top:150px", .62);
+  html += `<p style="position:absolute;z-index:6;left:62px;top:330px;max-width:430px;font-size:30px;font-weight:600;line-height:1.3;color:rgba(228,220,255,.85)">Del celu a la compu.<br>De la compu al celu.<br><span style="color:rgba(228,220,255,.55);font-weight:500;font-size:24px">Sin nube, sin cuentas.</span></p>`;
+  html += chips("left:62px;bottom:52px;transform:scale(.85);transform-origin:left bottom");
+} else {
+  // Wide: like today's banner, with the laptop and phone passing behind the right half.
+  html += laptop("left:830px;top:150px;transform:rotate(-3deg)", 560);
+  html += phone("left:1240px;top:90px;transform:rotate(10deg);width:230px");
+  html += trail("M1290,240 C1230,80 1110,60 1090,150");
+  html += fly("p-night", 1150, 58, 58, -12);
+  html += `<div class="scrim" style="background:linear-gradient(90deg,rgba(14,15,26,.9) 0%,rgba(14,15,26,.7) 42%,transparent 62%)"></div>`;
+  html += front("left:60px;top:118px", .8);
+  html += chips("left:66px;bottom:58px;transform:scale(.85);transform-origin:left bottom");
+}
+document.getElementById("card").innerHTML = html;
+document.querySelectorAll(".logo-svg").forEach(s => { s.style.width = "100%"; s.style.height = "100%"; });
+</script></body></html>
