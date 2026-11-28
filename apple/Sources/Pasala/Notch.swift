@@ -34,7 +34,7 @@ struct NotchShape: Shape {
 
 @MainActor
 final class NotchModel: ObservableObject {
-    enum Mode: Equatable { case idle, open, transfer, done, drop, offer, paired, pickText, textArrived }
+    enum Mode: Equatable { case idle, open, transfer, transferMini, done, drop, offer, paired, pickText, textArrived }
     static let shared = NotchModel()
     static var current: NotchModel? { shared }
     weak var controller: NotchController?
@@ -54,6 +54,10 @@ final class NotchModel: ObservableObject {
     @Published var showDoneUntil: Date?
     @Published var pairedToastUntil: Date?
     @Published var pinnedOpen = false
+    /// The person shrank the island while files are moving; it grows back when they click it or it's all done.
+    @Published var transferMinimized = false
+    /// The camera housing on MacBooks with a notch, when the island is on that screen. Content goes around it.
+    @Published var cameraGap: CGSize?
     @Published private(set) var mode: Mode = .idle
     /// What the closed island says: what just arrived (for 10 minutes) or how many devices are connected.
     @Published private(set) var idleInfo: IdleInfo?
@@ -71,10 +75,11 @@ final class NotchModel: ObservableObject {
         clearedAt = Date(timeIntervalSince1970: Double(Engine.shared.db.setting("island_cleared_at") ?? "") ?? 0)
         Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in Task { @MainActor in self?.recompute() } }
         if ProcessInfo.processInfo.environment["PASALA_ISLAND"] == "open" { pinnedOpen = true }
+        if ProcessInfo.processInfo.environment["PASALA_DEMO"] == "transfers" { DemoTransfers.start(engine) }
         engine.$transfers.sink { [weak self] ts in
             guard let self else { return }
             let finished = Set(ts.filter { !$0.isRunning }.map(\.id))
-            if !finished.subtracting(self.lastFinished).isEmpty {
+            if !finished.subtracting(self.lastFinished).isEmpty, !self.transferMinimized {
                 self.showDoneUntil = .now.addingTimeInterval(5)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5.1) { self.recompute() }
             }
@@ -104,12 +109,13 @@ final class NotchModel: ObservableObject {
         if dragging { m = .drop }
         else if pendingText != nil { m = .pickText }
         else if !engine.offers.isEmpty { m = .offer }
-        else if engine.transfers.contains(where: \.isRunning) { m = .transfer }
+        else if engine.transfers.contains(where: \.isRunning) { m = transferMinimized ? .transferMini : .transfer }
         else if let u = pairedToastUntil, u > .now { m = .paired }
         else if let u = textShownUntil, u > .now, !hovering { m = .textArrived }
         else if hovering || pinnedOpen { m = .open }
         else if let u = showDoneUntil, u > .now { m = .done }
         else { m = .idle }
+        if !engine.transfers.contains(where: \.isRunning) { transferMinimized = false }
         let info = makeIdleInfo()
         if m == .open && mode != .open { engine.refreshSoon() }
         if m != mode || info != idleInfo {
@@ -119,11 +125,32 @@ final class NotchModel: ObservableObject {
 
     /// Closed island: as wide as its text needs (plane + text + dot), never narrower than the bare pill.
     private var idleWidth: CGFloat {
+        if let gap = cameraGap {
+            let left: CGFloat = 11 + (idleInfo?.arrived == true ? 28 : 0)
+            let right: CGFloat = (idleInfo.map { Self.textWidth($0.text) + 8 } ?? 0) + 6
+            return Self.wingsWidth(gap: gap.width, left: left, right: right)
+        }
         guard let info = idleInfo else { return 190 }
-        let base = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
-        let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11.5) } ?? base
-        let text = (info.text as NSString).size(withAttributes: [.font: font]).width
-        return max(190, ceil(text) + (info.arrived ? 28 : 0) + 104)
+        return Self.pillWidth(info.text, extra: info.arrived ? 28 : 0)
+    }
+
+    static func pillWidth(_ text: String, extra: CGFloat) -> CGFloat {
+        max(190, textWidth(text) + extra + 104)
+    }
+
+    func minimizeTransfer() { transferMinimized = true; recompute() }
+    func expandTransfer() { transferMinimized = false; recompute() }
+
+    /// What the shrunk island says while files move: "Recibiendo 2 de 5".
+    var miniText: String {
+        let group = engine.transferGroup
+        let total = group.reduce(0) { $0 + $1.items.count }
+        let finished = group.reduce(0) { $0 + $1.items.filter { $0.finished || $0.failed }.count }
+        let current = min(total, finished + 1)
+        let dirs = Set(group.map { $0.direction == .incoming })
+        if dirs == [true] { return String(localized: "Recibiendo \(current) de \(total)") }
+        if dirs == [false] { return String(localized: "Mandando \(current) de \(total)") }
+        return String(localized: "Pasando \(current) de \(total)")
     }
 
     func clearRecent() {
@@ -163,11 +190,37 @@ final class NotchModel: ObservableObject {
     }
 
     var size: CGSize {
+        let s = baseSize
+        guard let gap = cameraGap else { return s }
+        if mode == .idle || mode == .transferMini { return CGSize(width: s.width, height: max(s.height, gap.height)) }
+        // Open panels start below the camera.
+        return CGSize(width: max(s.width, gap.width + 120), height: s.height + gap.height - 6)
+    }
+
+    /// Top padding of an open panel: below the camera when there is one.
+    var contentTop: CGFloat { cameraGap.map { $0.height + 6 } ?? 12 }
+
+    /// A closed pill on a notched screen: one side left of the camera, the other right, centered on it.
+    static func wingsWidth(gap: CGFloat, left: CGFloat, right: CGFloat) -> CGFloat {
+        gap + 2 * (max(left, right) + 26)
+    }
+
+    static func textWidth(_ text: String) -> CGFloat {
+        let base = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+        let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11.5) } ?? base
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
+    }
+
+    private var baseSize: CGSize {
         switch mode {
         case .idle: return CGSize(width: idleWidth, height: 34)
         case .open: return CGSize(width: 620, height: 218)
-        case .transfer: return CGSize(width: 560, height: 176)
-        case .done: return CGSize(width: 500, height: 150)
+        case .transfer, .done:
+            let lines = CGFloat(min(engine.transferGroup.count, TransferPanel.maxLines))
+            return CGSize(width: 560, height: 184 + 20 * lines)
+        case .transferMini:
+            if let gap = cameraGap { return CGSize(width: Self.wingsWidth(gap: gap.width, left: 11 + 8 + 15, right: Self.textWidth(miniText) + 8 + 9), height: 34) }
+            return CGSize(width: Self.pillWidth(miniText, extra: 48), height: 34)
         case .drop: return CGSize(width: 600, height: 196)
         case .offer: return CGSize(width: 520, height: 150)
         case .paired: return CGSize(width: 440, height: 96)
@@ -280,8 +333,18 @@ final class NotchController {
     }
 
     private func position() {
+        model.cameraGap = Self.cameraGap(on: screen)
         let f = screen.frame
         panel.setFrameOrigin(NSPoint(x: f.midX - Self.canvas.width / 2, y: f.maxY - Self.canvas.height))
+    }
+
+    /// Size of the camera housing at the top of this screen, or nil when it has none.
+    /// Debug: PASALA_FAKE_NOTCH=1 pretends there is one (and draws it) on any screen.
+    static func cameraGap(on s: NSScreen) -> CGSize? {
+        if ProcessInfo.processInfo.environment["PASALA_FAKE_NOTCH"] == "1" { return CGSize(width: 200, height: 32) }
+        guard s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea else { return nil }
+        let w = s.frame.width - l.width - r.width
+        return w > 0 ? CGSize(width: w, height: s.safeAreaInsets.top) : nil
     }
 
     /// Island rect in screen coordinates.
@@ -369,7 +432,7 @@ struct NotchRoot: View {
         .frame(width: NotchController.canvas.width, height: NotchController.canvas.height)
     }
 
-    var expanded: Bool { model.mode != .idle }
+    var expanded: Bool { model.mode != .idle && model.mode != .transferMini }
 
     var island: some View {
         let s = model.size
@@ -381,12 +444,18 @@ struct NotchRoot: View {
                 .stroke(LinearGradient(colors: [.clear, .white.opacity(expanded ? 0.12 : 0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
             content
                 .padding(.horizontal, expanded ? 30 : 20)
-                .padding(.top, expanded ? 12 : 0)
+                .padding(.top, expanded ? model.contentTop : 0)
                 .frame(width: s.width, height: s.height, alignment: .top)
                 .clipShape(NotchShape(ear: expanded ? 14 : 8, bottom: expanded ? 30 : 13))
         }
         .frame(width: s.width, height: s.height)
         .contentShape(NotchShape(ear: 14, bottom: 30))
+        .overlay(alignment: .top) {
+            if ProcessInfo.processInfo.environment["PASALA_FAKE_NOTCH"] == "1", let gap = model.cameraGap {
+                UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10).fill(Color(white: 0.25))
+                    .frame(width: gap.width, height: gap.height).allowsHitTesting(false)
+            }
+        }
         // Double click anywhere on the island (its edge included) opens the window.
         .simultaneousGesture(TapGesture(count: 2).onEnded { Windows.shared.showMain() })
 
@@ -397,7 +466,8 @@ struct NotchRoot: View {
         switch model.mode {
         case .idle: IdleBar(model: model)
         case .open: OpenPanel(model: model)
-        case .transfer, .done: TransferPanel(done: model.mode == .done)
+        case .transfer, .done: TransferPanel(model: model)
+        case .transferMini: MiniTransferBar(model: model)
         case .drop: DropPanel(model: model)
         case .offer: OfferPanel()
         case .paired: PairedToast()
@@ -412,25 +482,58 @@ struct IdleBar: View {
     @EnvironmentObject var engine: Engine
     @State private var pulse = false
     var body: some View {
-        HStack(spacing: 8) {
-            PlaneGlyph(size: 11)
-            Spacer(minLength: 4)
-            if let info = model.idleInfo {
-                if info.arrived {
-                    Thumb(url: info.url, mime: info.mime, corner: 5).frame(width: 20, height: 20)
+        let n = engine.peers.filter { engine.online.contains($0.id) }.count
+        let dot = Circle().fill(n > 0 ? Theme.mint : .gray).frame(width: 6, height: 6)
+            .shadow(color: n > 0 ? Theme.mint : .clear, radius: pulse ? 5 : 1)
+        Group {
+            if let gap = model.cameraGap {
+                Wings(gap: gap.width) {
+                    PlaneGlyph(size: 11)
+                    if let info = model.idleInfo, info.arrived { thumb(info) }
+                } right: {
+                    if let info = model.idleInfo { text(info) }
+                    dot
                 }
-                Text(info.text).font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.85)).lineLimit(1)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            } else {
+                HStack(spacing: 8) {
+                    PlaneGlyph(size: 11)
+                    Spacer(minLength: 4)
+                    if let info = model.idleInfo {
+                        if info.arrived { thumb(info) }
+                        text(info)
+                    }
+                    Spacer(minLength: 4)
+                    dot
+                }
             }
-            Spacer(minLength: 4)
-            let n = engine.peers.filter { engine.online.contains($0.id) }.count
-            Circle().fill(n > 0 ? Theme.mint : .gray).frame(width: 6, height: 6)
-                .shadow(color: n > 0 ? Theme.mint : .clear, radius: pulse ? 5 : 1)
         }
-        .frame(height: 34)
+        .frame(height: model.size.height)
         .allowsHitTesting(false)
         .onAppear { withAnimation(.easeInOut(duration: 1.6).repeatForever()) { pulse = true } }
+    }
+
+    func thumb(_ info: NotchModel.IdleInfo) -> some View {
+        Thumb(url: info.url, mime: info.mime, corner: 5).frame(width: 20, height: 20)
+    }
+
+    func text(_ info: NotchModel.IdleInfo) -> some View {
+        Text(info.text).font(.system(size: 11.5, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+    }
+}
+
+/// A closed pill on a notched screen: the left part sits left of the camera, the right part right of it.
+struct Wings<L: View, R: View>: View {
+    let gap: CGFloat
+    @ViewBuilder let left: L
+    @ViewBuilder let right: R
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) { left }.frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: gap)
+            HStack(spacing: 8) { right }.frame(maxWidth: .infinity, alignment: .trailing)
+        }
     }
 }
 
@@ -540,69 +643,206 @@ struct OpenPanel: View {
     }
 }
 
-struct TransferPanel: View {
-    let done: Bool
-    @EnvironmentObject var engine: Engine
+extension Engine {
+    /// Transfers that overlap in time with what is moving now. The island shows them together,
+    /// oldest first, so two phones sending at once read as one arrival.
+    var transferGroup: [Transfer] {
+        let running = transfers.filter(\.isRunning)
+        let anchor: Date
+        if let a = running.map(\.startedAt).min() { anchor = a }
+        else if let last = transfers.filter({ $0.finishedAt != nil }).max(by: { $0.finishedAt! < $1.finishedAt! }) { anchor = last.startedAt }
+        else { return Array(transfers.prefix(1)) }
+        return transfers.filter { $0.isRunning || ($0.finishedAt ?? .distantPast) >= anchor }.sorted { $0.startedAt < $1.startedAt }
+    }
+}
 
-    var transfer: Transfer? { engine.transfers.first(where: \.isRunning) ?? engine.transfers.first }
+/// Number on a file card and on its device's line when several devices send at once.
+struct PeerBadge: View {
+    let number: Int
+    var size: CGFloat = 16
+    static let colors: [Color] = [Theme.violet, Theme.orange, Theme.mint, .cyan]
+    var body: some View {
+        Text("\(number)")
+            .font(.system(size: size * 0.62, weight: .heavy, design: .rounded))
+            .foregroundStyle(number % Self.colors.count == 3 ? Color.black : .white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(Self.colors[(number - 1) % Self.colors.count]))
+    }
+}
+
+struct TransferPanel: View {
+    @ObservedObject var model: NotchModel
+    @EnvironmentObject var engine: Engine
+    static let maxLines = 3
 
     var body: some View {
+        let group = engine.transferGroup
+        let peerIds = group.map(\.peerId).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let multi = peerIds.count > 1
+        let items = group.flatMap { t in t.items.map { (item: $0, peer: peerIds.firstIndex(of: t.peerId)! + 1) } }
+        let running = group.contains(where: \.isRunning)
         VStack(alignment: .leading, spacing: 12) {
-            if let t = transfer {
-                let finished = t.items.filter(\.finished).count
-                HStack {
-                    IslandHeader(title: headline(t), subtitle: String(localized: "\(finished) de \(t.items.count) · \(formatBytes(t.totalBytes))"))
-                    if !t.isRunning, t.direction == .incoming {
+            if !group.isEmpty {
+                let finished = items.filter { $0.item.finished }.count
+                HStack(spacing: 8) {
+                    IslandHeader(title: headline(group, peers: peerIds.count),
+                                 subtitle: String(localized: "\(finished) de \(items.count) · \(formatBytes(group.reduce(0) { $0 + $1.totalBytes }))"))
+                    if running {
+                        Button { model.minimizeTransfer() } label: {
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.8))
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(Color.white.opacity(0.1)))
+                        }
+                        .buttonStyle(.plain)
+                        .help(String(localized: "Minimizar"))
+                    } else if group.allSatisfy({ $0.direction == .incoming }) {
                         GlowButton(title: String(localized: "Mostrar"), icon: "folder.fill", prominent: false) {
-                            let urls = t.items.compactMap(\.url)
+                            let urls = group.flatMap { $0.items.compactMap(\.url) }
                             if urls.isEmpty { NSWorkspace.shared.open(engine.inbox) } else { NSWorkspace.shared.activateFileViewerSelecting(urls) }
                         }
                     }
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        ForEach(Array(t.items.enumerated()), id: \.element.id) { i, item in
-                            FlyingCard(item: item, index: i)
+                        ForEach(Array(items.enumerated()), id: \.element.item.id) { i, e in
+                            FlyingCard(item: e.item, index: i, badge: multi ? e.peer : nil)
                                 .transition(.asymmetric(
                                     insertion: .scale(scale: 0.3, anchor: .top).combined(with: .offset(y: -50)).combined(with: .opacity),
                                     removal: .opacity))
                         }
                     }
                     .padding(.vertical, 4)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.7), value: t.items.map(\.finished))
+                    .animation(.spring(response: 0.5, dampingFraction: 0.7), value: items.map(\.item.finished))
                 }
                 .frame(height: 78)
                 GeometryReader { g in
+                    let total = group.reduce(Int64(0)) { $0 + $1.totalBytes }
+                    let done = group.reduce(Int64(0)) { $0 + $1.doneBytes }
+                    let p = total > 0 ? Double(done) / Double(total) : 0
                     ZStack(alignment: .leading) {
                         Capsule().fill(Theme.faint)
-                        Capsule().fill(statusFill(t)).frame(width: max(8, g.size.width * (t.isRunning ? t.progress : 1)))
-                            .animation(.easeOut(duration: 0.3), value: t.progress)
+                        Capsule().fill(statusFill(group)).frame(width: max(8, g.size.width * (running ? p : 1)))
+                            .animation(.easeOut(duration: 0.3), value: p)
                     }
                 }.frame(height: 4)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(group.prefix(Self.maxLines)) { t in
+                        TransferLine(transfer: t, badge: multi ? peerIds.firstIndex(of: t.peerId)! + 1 : nil)
+                    }
+                }
             }
         }
     }
 
-    func headline(_ t: Transfer) -> String {
-        switch (t.direction, t.state) {
-        case (.incoming, .running): return t.collection.map { String(localized: "Llegando de \(t.peerName) a \($0)") } ?? String(localized: "Llegando de \(t.peerName)")
-        case (.incoming, .done): return t.collection.map { String(localized: "Llegó de \(t.peerName) a \($0)") } ?? String(localized: "Llegó de \(t.peerName)")
-        case (.outgoing, .running): return String(localized: "Mandando a \(t.peerName)")
-        case (.outgoing, .done): return String(localized: "Listo, ya lo tiene \(t.peerName)")
-        case (_, .failed(let m)): return m
+    func headline(_ group: [Transfer], peers: Int) -> String {
+        let running = group.contains(where: \.isRunning)
+        if group.count == 1, case .failed(let m) = group[0].state { return m }
+        let cols = Set(group.map { $0.collection ?? "" })
+        let col = cols.count == 1 ? group[0].collection : nil
+        let dirs = Set(group.map { $0.direction == .incoming })
+        if peers == 1 {
+            let name = group[0].peerName
+            if dirs == [false] { return running ? String(localized: "Mandando a \(name)") : String(localized: "Listo, ya lo tiene \(name)") }
+            if dirs == [true] {
+                if running { return col.map { String(localized: "Llegando de \(name) a \($0)") } ?? String(localized: "Llegando de \(name)") }
+                return col.map { String(localized: "Llegó de \(name) a \($0)") } ?? String(localized: "Llegó de \(name)")
+            }
+            return running ? String(localized: "Pasando archivos con \(name)") : String(localized: "Listo")
         }
+        if dirs == [true] {
+            if running { return col.map { String(localized: "Llegando de \(peers) dispositivos a \($0)") } ?? String(localized: "Llegando de \(peers) dispositivos") }
+            return col.map { String(localized: "Llegó de \(peers) dispositivos a \($0)") } ?? String(localized: "Llegó de \(peers) dispositivos")
+        }
+        if dirs == [false] { return running ? String(localized: "Mandando a \(peers) dispositivos") : String(localized: "Listo, ya lo tienen \(peers) dispositivos") }
+        return running ? String(localized: "Pasando archivos con \(peers) dispositivos") : String(localized: "Listo")
     }
 
-    func statusFill(_ t: Transfer) -> AnyShapeStyle {
-        if case .failed = t.state { return AnyShapeStyle(Color.red.opacity(0.8)) }
-        if case .done = t.state { return AnyShapeStyle(Theme.mint) }
+    func statusFill(_ group: [Transfer]) -> AnyShapeStyle {
+        if group.contains(where: { if case .failed = $0.state { return true }; return false }) { return AnyShapeStyle(Color.red.opacity(0.8)) }
+        if !group.contains(where: \.isRunning) { return AnyShapeStyle(Theme.mint) }
         return AnyShapeStyle(Theme.brand)
+    }
+}
+
+/// One line per device under the bar: which file is moving now and how much of it is there.
+struct TransferLine: View {
+    let transfer: Transfer
+    let badge: Int?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let badge {
+                PeerBadge(number: badge, size: 15)
+                Text(transfer.peerName).font(.system(size: 11.5, weight: .bold, design: .rounded)).foregroundStyle(.white).lineLimit(1)
+                    .fixedSize()
+            }
+            detail
+            Spacer(minLength: 0)
+        }
+        .frame(height: 16)
+    }
+
+    @ViewBuilder var detail: some View {
+        let style = Font.system(size: 11.5, weight: .medium, design: .rounded)
+        if case .failed(let m) = transfer.state {
+            Text(m).font(style).foregroundStyle(.red.opacity(0.9)).lineLimit(1)
+        } else if !transfer.isRunning {
+            let n = transfer.items.count
+            Text(n == 1 ? String(localized: "Listo") : String(localized: "Listo · \(n) archivos")).font(style).foregroundStyle(Theme.mint)
+        } else if let cur = transfer.items.first(where: { !$0.finished && !$0.failed }), !cur.name.isEmpty {
+            let verb = transfer.direction == .incoming ? String(localized: "Recibiendo") : String(localized: "Mandando")
+            if badge == nil { Text(verb).font(style).foregroundStyle(Theme.dim).fixedSize() }
+            Text(cur.name).font(style.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
+                .lineLimit(1).truncationMode(.middle)
+            Text("\(formatBytes(cur.done)) de \(formatBytes(cur.size))").font(style).foregroundStyle(Theme.dim)
+                .monospacedDigit().lineLimit(1).fixedSize()
+        } else {
+            Text(String(localized: "Preparando…")).font(style).foregroundStyle(Theme.dim)
+        }
+    }
+}
+
+/// The island shrunk while files move: a ring and "Recibiendo 2 de 5". A click opens it again.
+struct MiniTransferBar: View {
+    @ObservedObject var model: NotchModel
+    @EnvironmentObject var engine: Engine
+    var body: some View {
+        let group = engine.transferGroup
+        let total = group.reduce(Int64(0)) { $0 + $1.totalBytes }
+        let done = group.reduce(Int64(0)) { $0 + $1.doneBytes }
+        let ring = ProgressRing(progress: total > 0 ? Double(done) / Double(total) : 0, size: 15, line: 2.5)
+        let text = Text(model.miniText).font(.system(size: 11.5, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white.opacity(0.85)).lineLimit(1).monospacedDigit()
+        let chevron = Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.dim)
+        Button { model.expandTransfer() } label: {
+            Group {
+                if let gap = model.cameraGap {
+                    Wings(gap: gap.width) { PlaneGlyph(size: 11); ring } right: { text; chevron }
+                } else {
+                    HStack(spacing: 8) {
+                        PlaneGlyph(size: 11)
+                        Spacer(minLength: 4)
+                        ring
+                        text
+                        Spacer(minLength: 4)
+                        chevron
+                    }
+                }
+            }
+            .frame(height: model.size.height)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "Mostrar"))
     }
 }
 
 struct FlyingCard: View {
     let item: TransferItem
     let index: Int
+    var badge: Int? = nil
     @State private var landed = false
     var body: some View {
         ZStack {
@@ -615,6 +855,7 @@ struct FlyingCard: View {
             }
             if item.failed { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red) }
         }
+        .overlay(alignment: .topLeading) { if let badge { PeerBadge(number: badge).offset(x: -3, y: -3) } }
         .rotationEffect(.degrees(landed ? 0 : Double((index % 3) - 1) * 9))
         .offset(y: landed ? 0 : -26)
         .scaleEffect(landed ? 1 : 0.6)
