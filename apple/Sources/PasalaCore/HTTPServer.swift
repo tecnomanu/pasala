@@ -83,7 +83,7 @@ public final class HTTPServer {
 
     static func reason(_ s: Int) -> String {
         [200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
-         409: "Conflict", 413: "Payload Too Large", 500: "Internal Server Error"][s] ?? "OK"
+         409: "Conflict", 410: "Gone", 411: "Length Required", 413: "Payload Too Large", 500: "Internal Server Error"][s] ?? "OK"
     }
 
     /// Reads the request head and then, on demand, the body.
@@ -92,6 +92,9 @@ public final class HTTPServer {
         var buffer = Data()
         var remaining: Int64 = 0
         init(connection: NWConnection) { c = connection }
+
+        /// Drops the connection; a read in progress ends as if the other side went away.
+        public func cancel() { c.cancel() }
 
         func chunk() async -> Data? {
             await withCheckedContinuation { cont in

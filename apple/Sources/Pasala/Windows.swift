@@ -496,6 +496,7 @@ struct DeckCard: View {
 
 struct LiveBanner: View {
     let transfer: Transfer
+    @EnvironmentObject var engine: Engine
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
@@ -517,10 +518,23 @@ struct LiveBanner: View {
                 }.frame(height: 5)
             }
             Text("\(transfer.items.filter(\.finished).count)/\(transfer.items.count)").font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Theme.dim)
+            if transfer.direction == .incoming {
+                Button { engine.cancelIncoming(transfer.id) } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 26, height: 26).background(Circle().fill(Color.white.opacity(0.1)))
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Cancelar lo que está llegando"))
+            }
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.surface))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.brand.opacity(0.6), lineWidth: 1))
+        .contextMenu {
+            if transfer.direction == .incoming {
+                Button(String(localized: "Cancelar todo lo que está llegando")) { engine.cancelIncoming(transfer.id) }
+            }
+        }
     }
 }
 

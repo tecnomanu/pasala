@@ -205,6 +205,7 @@ struct PeerCard: View {
 
 struct LiveCard: View {
     let transfer: Transfer
+    @EnvironmentObject var engine: Engine
     var body: some View {
         HStack(spacing: 14) {
             ProgressRing(progress: transfer.progress, size: 40, line: 4)
@@ -215,6 +216,14 @@ struct LiveCard: View {
                     .font(.system(size: 13, design: .rounded)).foregroundStyle(Theme.dim)
             }
             Spacer()
+            if transfer.direction == .incoming {
+                Button { engine.cancelIncoming(transfer.id) } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 32, height: 32).background(Circle().fill(Color.white.opacity(0.1)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Cancelar lo que está llegando"))
+            }
         }
         .padding(16).card(highlight: true)
     }

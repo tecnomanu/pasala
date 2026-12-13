@@ -679,7 +679,8 @@ struct TransferPanel: View {
         let group = engine.transferGroup
         let peerIds = group.map(\.peerId).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         let multi = peerIds.count > 1
-        let items = group.flatMap { t in t.items.map { (item: $0, peer: peerIds.firstIndex(of: t.peerId)! + 1) } }
+        let items = group.flatMap { t in t.items.enumerated().map { i, it in
+            (item: it, peer: peerIds.firstIndex(of: t.peerId)! + 1, cancel: t.isRunning && t.direction == .incoming ? (t.id, i) : nil) } }
         let running = group.contains(where: \.isRunning)
         VStack(alignment: .leading, spacing: 12) {
             if !group.isEmpty {
@@ -688,6 +689,18 @@ struct TransferPanel: View {
                     IslandHeader(title: headline(group, peers: peerIds.count),
                                  subtitle: String(localized: "\(finished) de \(items.count) · \(formatBytes(group.reduce(0) { $0 + $1.totalBytes }))"))
                     if running {
+                        let arriving = group.filter { $0.isRunning && $0.direction == .incoming }
+                        if !arriving.isEmpty {
+                            Button { for t in arriving { engine.cancelIncoming(t.id) } } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white.opacity(0.8))
+                                    .frame(width: 26, height: 26)
+                                    .background(Circle().fill(Color.white.opacity(0.1)))
+                            }
+                            .buttonStyle(.plain)
+                            .help(String(localized: "Cancelar lo que está llegando"))
+                        }
                         Button { model.minimizeTransfer() } label: {
                             Image(systemName: "chevron.up")
                                 .font(.system(size: 11, weight: .bold))
@@ -708,6 +721,12 @@ struct TransferPanel: View {
                     HStack(spacing: 10) {
                         ForEach(Array(items.enumerated()), id: \.element.item.id) { i, e in
                             FlyingCard(item: e.item, index: i, badge: multi ? e.peer : nil)
+                                .contextMenu {
+                                    if let c = e.cancel, !e.item.finished, !e.item.failed {
+                                        Button(String(localized: "Cancelar este archivo")) { engine.cancelIncoming(c.0, index: c.1) }
+                                    }
+                                    IslandMenu(model: model)
+                                }
                                 .transition(.asymmetric(
                                     insertion: .scale(scale: 0.3, anchor: .top).combined(with: .offset(y: -50)).combined(with: .opacity),
                                     removal: .opacity))
@@ -975,7 +994,13 @@ func loadURLs(_ providers: [NSItemProvider], _ done: @escaping ([URL]) -> Void) 
 
 struct IslandMenu: View {
     @ObservedObject var model: NotchModel
+    @EnvironmentObject var engine: Engine
     var body: some View {
+        let arriving = engine.transfers.filter { $0.isRunning && $0.direction == .incoming }
+        if !arriving.isEmpty {
+            Button(String(localized: "Cancelar todo lo que está llegando")) { for t in arriving { engine.cancelIncoming(t.id) } }
+            Divider()
+        }
         Button(String(localized: "Enviar texto copiado")) { beginSendText(NSPasteboard.general.string(forType: .string)) }
             .disabled(NSPasteboard.general.string(forType: .string) == nil)
         Button(String(localized: "Enviar archivos…")) { Windows.shared.showSend(to: nil) }
