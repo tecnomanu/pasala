@@ -16,9 +16,11 @@ Commands
                         phone with `adb shell am start -a android.intent.action.VIEW -d '<link>'`)
                         and serves until someone pairs with it (or forever with --keep).
   hello [--peer ID]     POST /v1/hello to a peer and print its answer.
-  send FILE... [--peer ID] [--collection ID]
+  send FILE... [--peer ID] [--collection ID] [--rate KB/s]
                         offer + upload each file to a peer (optionally into one of
                         its collections; see `hello` for the ids it advertises).
+                        Like a real sender: a skipped file (410) or a cut connection
+                        moves on to the next one; 409 stops. --rate slows the upload.
   serve [--collections "Fotos,Facturas"]
                         Run the receiving side (hello/offer/files/unpair/pair).
                         Files go to --out (default ./received); a file offered into a
@@ -455,7 +457,7 @@ def cmd_send(st, args):
         mime = mimetypes.guess_type(p)[0] or "application/octet-stream"
         files.append({"path": p, "name": os.path.basename(p), "size": os.path.getsize(p), "mime": mime})
     batch = str(uuid.uuid4())
-    base = f"http://{host}:{peer['port']}"
+    base = f"http://{host}:{CONNECT[1] if CONNECT else peer['port']}"
     offer = {"batch": batch, "files": [{k: f[k] for k in ("name", "size", "mime")} for f in files]}
     if args.collection:
         offer["collection"] = args.collection
@@ -463,6 +465,7 @@ def cmd_send(st, args):
     log(f"offer -> {code} {resp}")
     if code != 200 or not resp.get("accepted"):
         sys.exit(2)
+    failed = 0
     for i, f in enumerate(files):
         h = auth(st, peer)
         h.update({
@@ -472,12 +475,34 @@ def cmd_send(st, args):
             "X-Pasala-Modified": str(int(os.path.getmtime(f["path"]) * 1000)),
         })
         t0 = time.time()
-        with open(f["path"], "rb") as fh:
-            code, resp = http_post(base + "/v1/files", None, h, timeout=120, data_iter=fh, length=f["size"])
+        try:
+            with open(f["path"], "rb") as fh:
+                body = throttled(fh, args.rate) if args.rate else fh
+                code, resp = http_post(base + "/v1/files", None, h, timeout=120, data_iter=body, length=f["size"])
+        except Exception as e:
+            # The other side may have cut just this file (protocol § files): go on with the next one.
+            log(f"{f['name']} -> connection cut ({e})")
+            failed += 1
+            continue
         dt = time.time() - t0
         log(f"{f['name']} -> {code} {resp} ({f['size'] / max(dt, 1e-3) / 1e6:.1f} MB/s)")
-        if code != 200:
+        if code == 409:
+            log("the other side stopped receiving; not sending the rest")
             sys.exit(3)
+        if code != 200:
+            failed += 1
+    if failed:
+        sys.exit(3)
+
+
+def throttled(fh, kb_per_s):
+    """Yields the file in 16 KB pieces at about kb_per_s, so there is time to cancel on the other side."""
+    while True:
+        chunk = fh.read(16 * 1024)
+        if not chunk:
+            return
+        yield chunk
+        time.sleep(len(chunk) / 1024 / kb_per_s)
 
 
 def cmd_text(st, args):
@@ -497,7 +522,7 @@ def cmd_unpair(st, args):
     pid, peer = st.pick_peer(args.peer)
     host, _ = reach(st, pid, peer)
     if host:
-        code, resp = http_post(f"http://{host}:{peer['port']}/v1/unpair", None, auth(st, peer), timeout=5, length=0)
+        code, resp = http_post(f"http://{host}:{CONNECT[1] if CONNECT else peer['port']}/v1/unpair", None, auth(st, peer), timeout=5, length=0)
         log(f"unpair -> {code} {resp}")
     st.peers.pop(pid, None)
     st.save()
@@ -521,6 +546,7 @@ def main():
     p = sub.add_parser("show-code"); p.add_argument("--keep", action="store_true"); p.add_argument("--open-on", metavar="SERIAL")
     p = sub.add_parser("hello"); p.add_argument("--peer")
     p = sub.add_parser("send"); p.add_argument("files", nargs="+"); p.add_argument("--peer"); p.add_argument("--collection")
+    p.add_argument("--rate", type=float, help="upload speed in KB/s (default: as fast as possible)")
     p = sub.add_parser("serve"); p.add_argument("--ask", action="store_true"); p.add_argument("--collections")
     p = sub.add_parser("text"); p.add_argument("text"); p.add_argument("--peer"); p.add_argument("--id", help="reuse an id (tests duplicates)")
     p = sub.add_parser("unpair"); p.add_argument("--peer")

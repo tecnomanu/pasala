@@ -36,6 +36,21 @@ class CopyTextReceiver : BroadcastReceiver() {
     companion object { const val EXTRA_ITEM = "item" }
 }
 
+/** "Cancelar este archivo" / "Cancelar todo" on the "Recibiendo" notification. */
+class IncomingActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val batch = intent.getStringExtra(EXTRA_BATCH) ?: return
+        val index = intent.getIntExtra(EXTRA_INDEX, -1)
+        if (index >= 0) Receiver.skip(batch, index) else Receiver.cancel(batch)
+        Notifications.cancelReceiving(context)
+    }
+
+    companion object {
+        const val EXTRA_BATCH = "batch"
+        const val EXTRA_INDEX = "index"
+    }
+}
+
 /** Aceptar / Rechazar buttons on the "te quiere pasar" notification. */
 class OfferActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

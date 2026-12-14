@@ -44,6 +44,8 @@
     <string name="add_short">Add</string>
     <string name="devices">Devices</string>
     <string name="arriving_from">Arriving from %1$s</string>
+    <string name="incoming_cancel_file">Cancel this file</string>
+    <string name="incoming_cancel_all">Cancel everything</string>
     <string name="sending_to">Sending to %1$s</string>
     <string name="phase_connecting">Connecting…</string>
     <string name="phase_waiting">Waiting for them to accept…</string>

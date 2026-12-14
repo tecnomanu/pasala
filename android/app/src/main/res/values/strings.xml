@@ -81,6 +81,9 @@
     <string name="menu_unpair">Unlink</string>
     <string name="incoming_many">Arriving %1$d of %2$d · %3$s</string>
     <string name="incoming_one">Arriving from %1$s</string>
+    <string name="incoming_cancel">Cancel what\'s arriving</string>
+    <string name="incoming_cancel_file">Cancel this file</string>
+    <string name="incoming_cancel_all">Cancel everything</string>
     <string name="size_of">%1$s of %2$s</string>
     <string name="history_from">From %1$s</string>
     <string name="history_to">To %1$s</string>

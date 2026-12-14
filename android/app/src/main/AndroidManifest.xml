@@ -133,6 +133,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".service.IncomingActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.QuickSendWidget"
             android:exported="true"
             android:label="@string/widget_label">

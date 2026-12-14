@@ -80,6 +80,9 @@
     <string name="menu_unpair">Desvincular</string>
     <string name="incoming_many">Llegando %1$d de %2$d · %3$s</string>
     <string name="incoming_one">Llegando de %1$s</string>
+    <string name="incoming_cancel">Cancelar lo que está llegando</string>
+    <string name="incoming_cancel_file">Cancelar este archivo</string>
+    <string name="incoming_cancel_all">Cancelar todo</string>
     <string name="size_of">%1$s de %2$s</string>
     <string name="history_from">De %1$s</string>
     <string name="history_to">A %1$s</string>

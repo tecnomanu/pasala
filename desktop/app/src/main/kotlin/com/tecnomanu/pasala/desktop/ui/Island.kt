@@ -410,7 +410,9 @@ private fun TransferPanel(running: List<Sender.JobState>, incoming: List<Live.In
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val inc = incoming.firstOrNull()
         if (inc != null) {
-            Header(stringResource(Res.string.arriving_from, inc.peerName), "${inc.index + 1}/${inc.count} · ${inc.name}")
+            Header(stringResource(Res.string.arriving_from, inc.peerName), "${inc.index + 1}/${inc.count} · ${inc.name}") {
+                CancelIncoming(inc)
+            }
             ProgressBar(if (inc.size > 0) inc.received.toFloat() / inc.size else 0f)
         } else running.firstOrNull()?.let { j ->
             val sub = when (j.phase) {
@@ -421,6 +423,19 @@ private fun TransferPanel(running: List<Sender.JobState>, incoming: List<Live.In
             Header(stringResource(Res.string.sending_to, j.peerName), sub)
             ProgressBar(j.progress)
         }
+    }
+}
+
+/** "Cancelar este archivo" (several arriving) and "Cancelar todo" / "Cancelar". */
+@Composable
+fun CancelIncoming(inc: Live.Incoming) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (inc.count > 1) {
+            T(stringResource(Res.string.incoming_cancel_file), 11.5.sp, FontWeight.Bold, P.dim,
+                Modifier.clickable { Receiver.skip(inc.batch, inc.index) }.padding(4.dp))
+        }
+        T(stringResource(if (inc.count > 1) Res.string.incoming_cancel_all else Res.string.cancel), 11.5.sp, FontWeight.Bold, P.orange,
+            Modifier.clickable { Receiver.cancel(inc.batch) }.padding(4.dp))
     }
 }
 

@@ -139,8 +139,10 @@ corta la conexión del archivo en curso y contesta `409 {"error":"not_accepted"}
 llegó completo queda. El que manda, ante un `409`, da el lote por terminado.
 También puede saltear un solo archivo: corta su conexión si ya estaba llegando, o le contesta
 `410 {"error":"skipped"}` cuando llega. El que manda lo marca como no enviado y sigue con el siguiente.
-Cortar y saltear son opcionales para el receptor (hoy los ofrecen Mac e iPhone); todo el que manda tiene que
-entender `409` y `410`. Android y escritorio ya cortan solos una conexión que pasa 30 s sin datos.
+Cortar y saltear son opcionales para el receptor (hoy los ofrecen todas las apps); todo el que manda tiene que
+entender `409` y `410`. El receptor puede contestarlos sin leer el cuerpo y cerrar: el que manda que no llega a leer
+esa respuesta ve una conexión cortada y pasa al siguiente (que también se rechaza). Android, Windows y Linux además
+cortan solos una conexión que pasa 30 s sin datos.
 `Content-Length` es obligatorio (no `Transfer-Encoding: chunked`); sin él: `411 {"error":"length_required"}`.
 
 ### `POST /v1/text`

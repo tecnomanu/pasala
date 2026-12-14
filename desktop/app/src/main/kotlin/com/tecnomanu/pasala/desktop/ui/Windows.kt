@@ -228,7 +228,10 @@ private fun LiveBanner() {
         val title = if (inc != null) stringResource(Res.string.arriving_from, inc.peerName) else stringResource(Res.string.sending_to, job!!.peerName)
         val progress = if (inc != null) (if (inc.size > 0) inc.received.toFloat() / inc.size else 0f) else job!!.progress
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            T(title, 13.sp, FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T(title, 13.sp, FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (inc != null) CancelIncoming(inc)
+            }
             Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(P.surfaceHigh)) {
                 Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(5.dp).background(P.brand))
             }
