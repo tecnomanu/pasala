@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ArrowOutward
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
@@ -79,6 +80,7 @@ import com.tecnomanu.pasala.ui.components.SoftButton
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.FormatQuote
 import com.tecnomanu.pasala.core.Clip
+import com.tecnomanu.pasala.core.Receiver
 import com.tecnomanu.pasala.data.TEXT_MIME
 import com.tecnomanu.pasala.data.TextStore
 import com.tecnomanu.pasala.service.Notifications
@@ -455,6 +457,22 @@ private fun IncomingCard(inc: Live.Incoming, modifier: Modifier = Modifier) {
                     stringResource(R.string.size_of, Format.size(inc.received), Format.size(inc.size)),
                     style = MaterialTheme.typography.bodySmall, color = c.muted,
                 )
+            }
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { if (inc.count > 1) menu = true else Receiver.cancel(inc.batch) }) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.incoming_cancel), tint = c.muted)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surfaceHigh) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.incoming_cancel_file)) },
+                        onClick = { menu = false; Receiver.skip(inc.batch, inc.index) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.incoming_cancel_all), color = c.danger) },
+                        onClick = { menu = false; Receiver.cancel(inc.batch) },
+                    )
+                }
             }
         }
     }

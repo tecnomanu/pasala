@@ -7,6 +7,9 @@ import com.tecnomanu.pasala.data.Peer
 import com.tecnomanu.pasala.data.Store
 import com.tecnomanu.pasala.data.TEXT_MIME
 import com.tecnomanu.pasala.data.TextStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
@@ -46,6 +49,11 @@ interface ReceiverHost {
     fun offerClosed(batch: String) {}
     fun receiving(file: IncomingFile, name: String, written: Long) {}
     fun receiveFailed(file: IncomingFile) {}
+    /** A file finished arriving just as the person cancelled it: remove it. */
+    fun discard(saved: Saved) {}
+    /** A batch ended before its last file arrived: the person cancelled it ([cancelled]), it stopped arriving, or its
+     * last file didn't make it. [got] files of it are in place, [last] the newest of them. */
+    fun batchEnded(batch: String, peerName: String, got: Int, last: Saved?, cancelled: Boolean) {}
     /** A file is in place. [batchDone] when it was the last of its batch; [got] = files of the batch so far. */
     fun received(file: IncomingFile, saved: Saved, item: HistoryItem, got: Int, batchDone: Boolean) {}
     fun textReady(peer: Peer, itemId: String, preview: String) {}
@@ -57,13 +65,24 @@ interface ReceiverHost {
 object Receiver {
     private const val TAG = "Pasala"
     private const val BATCH_TTL_MS = 30 * 60 * 1000L
+    /** A batch that gets no bytes for this long is given up. See HISTORY.md#incoming-stall */
+    private const val IDLE_LIMIT_MS = 60_000L
 
     lateinit var host: ReceiverHost
 
-    private class Batch(val peerId: String, val count: Int, val collection: Collection?, @Volatile var touchedAt: Long) {
+    private class Batch(
+        val peerId: String, val peerName: String, val count: Int, val collection: Collection?, @Volatile var touchedAt: Long,
+    ) {
         val received = AtomicInteger()
+        @Volatile var last: Saved? = null
+        /** Indexes that arrived, failed or were skipped. */
+        val settled: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+        val skipped: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+        /** Index -> cuts the connection of that file while it arrives. */
+        val arriving = ConcurrentHashMap<Int, () -> Unit>()
     }
     private val accepted = ConcurrentHashMap<String, Batch>()
+    private val watching = AtomicBoolean(false)
 
     private class Decision { val latch = CountDownLatch(1); val accept = AtomicBoolean(false) }
     private val waiting = ConcurrentHashMap<String, Decision>()
@@ -77,7 +96,10 @@ object Receiver {
         val ok = if (!Store.settings.askBeforeReceiving) true else askPerson(peer, offer)
         // An unknown collection id (deleted meanwhile) falls back to the default destination (protocol § offer).
         val collection = offer.collection?.let { id -> collections().firstOrNull { it.id == id } }
-        if (ok) accepted[offer.batch] = Batch(peer.id, offer.files.size, collection, System.currentTimeMillis())
+        if (ok) {
+            accepted[offer.batch] = Batch(peer.id, peer.displayName, offer.files.size, collection, System.currentTimeMillis())
+            watch()
+        }
         Log.i(TAG, "offer ${offer.batch} from ${peer.displayName}: ${offer.files.size} files -> ${if (ok) "accepted" else "declined"}")
         return ok
     }
@@ -109,29 +131,121 @@ object Receiver {
 
     fun isAccepted(batch: String, peerId: String): Boolean = accepted[batch]?.peerId == peerId
 
-    class Incomplete : IOException("incomplete")
+    /** Stops receiving a batch: cuts the file arriving and refuses the rest (protocol § files). What arrived stays. */
+    fun cancel(batchId: String) {
+        val batch = accepted.remove(batchId) ?: return
+        Log.i(TAG, "batch $batchId cancelled")
+        end(batchId, batch, cancelled = true)
+    }
 
-    /** Streams [body] through the host and records it. Returns the final file name. */
+    /** Stops receiving one file of a batch; the rest keeps arriving. */
+    fun skip(batchId: String, index: Int) {
+        val batch = accepted[batchId] ?: return
+        if (index in batch.settled) return
+        batch.skipped += index
+        batch.arriving[index]?.let(::cut)
+        Live.removeIncoming("$batchId/$index")
+        Log.i(TAG, "file $index of $batchId skipped")
+    }
+
+    private fun end(batchId: String, batch: Batch, cancelled: Boolean) {
+        batch.arriving.values.forEach(::cut)
+        Live.removeIncomingBatch(batchId)
+        runCatching { host.batchEnded(batchId, batch.peerName, batch.received.get(), batch.last, cancelled) }
+    }
+
+    /** Closing a socket off the caller's (often the UI) thread. */
+    private fun cut(abort: () -> Unit) {
+        Live.appScope.launch(Dispatchers.IO) { runCatching { abort() } }
+    }
+
+    /** Marks [index] as done with; ends the batch when nothing else is left to come. */
+    private fun settle(batchId: String, batch: Batch, index: Int) {
+        batch.settled += index
+        if ((index >= batch.count - 1 || batch.settled.size >= batch.count) && accepted.remove(batchId, batch)) {
+            end(batchId, batch, cancelled = false)
+        }
+    }
+
+    /** A batch whose sender went quiet (between files too) stops showing as arriving. See HISTORY.md#incoming-stall */
+    private fun watch() {
+        if (!watching.compareAndSet(false, true)) return
+        Live.appScope.launch {
+            while (true) {
+                delay(5_000)
+                val cutoff = System.currentTimeMillis() - IDLE_LIMIT_MS
+                accepted.entries.filter { it.value.touchedAt < cutoff }.forEach { (id, b) ->
+                    if (accepted.remove(id, b)) {
+                        Log.i(TAG, "batch $id stopped arriving")
+                        end(id, b, cancelled = false)
+                    }
+                }
+                if (accepted.isEmpty()) {
+                    watching.set(false)
+                    if (accepted.isEmpty() || !watching.compareAndSet(false, true)) break
+                }
+            }
+        }
+    }
+
+    class Incomplete : IOException("incomplete")
+    /** The person skipped this file (protocol: `410`). */
+    class Skipped : Exception("skipped")
+
+    /** Streams [body] through the host and records it. Returns the final file name. [abort] cuts the connection. */
     fun receiveFile(
         peer: Peer, batchId: String, index: Int, count: Int,
         rawName: String, rawMime: String, size: Long, modified: Long?,
-        body: InputStream,
+        body: InputStream, abort: () -> Unit = {},
     ): String {
-        val batch = accepted[batchId] ?: throw IllegalStateException("not accepted")
+        val batch = accepted[batchId]?.takeIf { it.peerId == peer.id } ?: throw IllegalStateException("not accepted")
+        if (index in batch.skipped) {
+            settle(batchId, batch, index)
+            throw Skipped()
+        }
+        batch.arriving[index] = abort
+        // Cancelled between the lookup and the line above.
+        if (accepted[batchId] !== batch) { batch.arriving.remove(index); throw IllegalStateException("not accepted") }
         batch.touchedAt = System.currentTimeMillis()
         val name = sanitize(rawName)
         val file = IncomingFile(peer, batchId, index, count, name, resolveMime(name, rawMime), size, modified, batch.collection)
         val key = "$batchId/$index"
+        fun stillWanted() = accepted[batchId] === batch && index !in batch.skipped
+        fun failed(e: Exception): Exception {
+            val why = when {
+                index in batch.skipped -> Skipped()
+                accepted[batchId] !== batch -> IllegalStateException("not accepted")
+                else -> e
+            }
+            Live.removeIncoming(key)
+            runCatching { host.receiveFailed(file) }
+            settle(batchId, batch, index)
+            return why
+        }
         host.busy(true)
         try {
             var lastUi = 0L
-            val saved = host.save(file, body) { finalName, written ->
-                val now = System.currentTimeMillis()
-                if (written == 0L || now - lastUi > 250) {
-                    lastUi = now
-                    Live.putIncoming(Live.Incoming(key, peer.displayName, finalName, file.mime, size, written, index, count))
-                    runCatching { host.receiving(file, finalName, written) }
+            val saved = try {
+                host.save(file, body) { finalName, written ->
+                    val now = System.currentTimeMillis()
+                    batch.touchedAt = now
+                    if ((written == 0L || now - lastUi > 250) && stillWanted()) {
+                        lastUi = now
+                        Live.putIncoming(Live.Incoming(key, peer.displayName, finalName, file.mime, size, written, index, count, batchId))
+                        runCatching { host.receiving(file, finalName, written) }
+                    }
                 }
+            } catch (e: Exception) {
+                Log.w(TAG, "receive of $name failed: ${e.message}")
+                batch.arriving.remove(index) // so ending the batch doesn't cut this connection before it answers
+                throw failed(e)
+            } finally {
+                batch.arriving.remove(index)
+            }
+            if (!stillWanted()) {
+                runCatching { host.discard(saved) }
+                Log.i(TAG, "dropped ${saved.name}: cancelled as it finished")
+                throw failed(Skipped())
             }
             val item = HistoryItem(
                 id = UUID.randomUUID().toString(), direction = "in", peerId = peer.id, peerName = peer.displayName,
@@ -140,15 +254,14 @@ object Receiver {
             )
             Store.addHistory(item)
             val got = batch.received.incrementAndGet()
+            batch.last = saved
+            batch.settled += index
             Live.removeIncoming(key)
-            runCatching { host.received(file, saved, item, got, index >= count - 1 || got >= batch.count) }
+            val done = index >= batch.count - 1 || batch.settled.size >= batch.count
+            if (done) accepted.remove(batchId, batch)
+            runCatching { host.received(file, saved, item, got, done) }
             Log.i(TAG, "received ${saved.name} ($size bytes) from ${peer.displayName}")
             return saved.name
-        } catch (e: Exception) {
-            Live.removeIncoming(key)
-            runCatching { host.receiveFailed(file) }
-            Log.w(TAG, "receive of $name failed: ${e.message}")
-            throw e
         } finally {
             host.busy(false)
         }

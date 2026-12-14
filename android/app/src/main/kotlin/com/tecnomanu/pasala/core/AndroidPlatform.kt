@@ -188,9 +188,18 @@ private class MediaStoreReceiver(private val app: Context) : ReceiverHost {
     override fun offerClosed(batch: String) = Notifications.cancelOffer(app, batch)
 
     override fun receiving(file: IncomingFile, name: String, written: Long) =
-        Notifications.receiving(app, file.peer.displayName, name, file.index, file.count, written, file.size)
+        Notifications.receiving(app, file.batch, file.peer.displayName, name, file.index, file.count, written, file.size)
 
     override fun receiveFailed(file: IncomingFile) = Notifications.cancelReceiving(app)
+
+    override fun discard(saved: Saved) {
+        app.contentResolver.delete(Uri.parse(saved.uri), null, null)
+    }
+
+    override fun batchEnded(batch: String, peerName: String, got: Int, last: Saved?, cancelled: Boolean) {
+        Notifications.cancelReceiving(app)
+        if (!cancelled && got > 0 && last != null) Notifications.received(app, peerName, got, last.name)
+    }
 
     override fun received(file: IncomingFile, saved: Saved, item: HistoryItem, got: Int, batchDone: Boolean) {
         if (!batchDone) return

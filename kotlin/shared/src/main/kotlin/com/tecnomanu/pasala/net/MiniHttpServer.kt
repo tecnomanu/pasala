@@ -27,6 +27,8 @@ class MiniHttpServer(private val handler: (HttpRequest) -> HttpResponse) {
         val headers: Map<String, String>, // lower-case keys
         val body: BodyStream,
         val remoteAddr: String,
+        /** Drops the connection; a read of [body] in progress fails as if the other side went away. */
+        val abort: () -> Unit = {},
     ) {
         fun header(name: String): String? = headers[name.lowercase()]
     }
@@ -109,7 +111,7 @@ class MiniHttpServer(private val handler: (HttpRequest) -> HttpResponse) {
                 val path = parts[1].substringBefore('?')
                 val remote = (s.remoteSocketAddress as? InetSocketAddress)?.address?.hostAddress ?: ""
                 val response = try {
-                    handler(HttpRequest(parts[0].uppercase(), path, headers, body, remote))
+                    handler(HttpRequest(parts[0].uppercase(), path, headers, body, remote) { runCatching { s.close() } })
                 } catch (e: Exception) {
                     Log.e(TAG, "handler failed for $path", e)
                     HttpResponse.error(500, "internal")
@@ -138,7 +140,8 @@ class MiniHttpServer(private val handler: (HttpRequest) -> HttpResponse) {
 
     private fun reason(code: Int) = when (code) {
         200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"
-        404 -> "Not Found"; 405 -> "Method Not Allowed"; 409 -> "Conflict"; else -> "Error"
+        404 -> "Not Found"; 405 -> "Method Not Allowed"; 409 -> "Conflict"; 410 -> "Gone"; 411 -> "Length Required"
+        else -> "Error"
     }
 
     companion object {

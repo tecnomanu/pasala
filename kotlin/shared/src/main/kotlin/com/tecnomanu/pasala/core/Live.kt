@@ -54,11 +54,13 @@ object Live {
         val received: Long,
         val index: Int,
         val count: Int,
+        val batch: String,
     )
     private val _incoming = MutableStateFlow<List<Incoming>>(emptyList())
     val incoming: StateFlow<List<Incoming>> = _incoming.asStateFlow()
     fun putIncoming(i: Incoming) = _incoming.update { list -> list.filterNot { it.key == i.key } + i }
     fun removeIncoming(key: String) = _incoming.update { list -> list.filterNot { it.key == key } }
+    fun removeIncomingBatch(batch: String) = _incoming.update { list -> list.filterNot { it.batch == batch } }
 
     /** Offers waiting for the person to accept, shown as a dialog when the app is open. */
     data class PendingOffer(val batch: String, val peerName: String, val count: Int, val totalSize: Long)

@@ -108,9 +108,11 @@ class PasalaServer(private val local: ((HttpRequest) -> HttpResponse?)? = null) 
         val size = req.body.declaredLength
         if (size < 0) return HttpResponse.error(411, "length_required")
         return try {
-            val final = Receiver.receiveFile(peer, batch, index, count, name, mime, size, modified, req.body)
+            val final = Receiver.receiveFile(peer, batch, index, count, name, mime, size, modified, req.body, req.abort)
             Store.seen(peer.id)
             HttpResponse.ok(PasalaJson.encodeToString(FileResponse.serializer(), FileResponse(true, final)))
+        } catch (e: Receiver.Skipped) {
+            HttpResponse.error(410, "skipped")
         } catch (e: IllegalStateException) {
             HttpResponse.error(409, "not_accepted")
         } catch (e: EOFException) {

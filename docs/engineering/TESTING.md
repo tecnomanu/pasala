@@ -57,6 +57,8 @@ python3 tools/fake_peer.py --help             # pair / send / serve / unpair
 - Vincular sin cámara: `adb shell am start -a android.intent.action.VIEW -d '<pasala://pair?d=…>'`.
 - Compartir hacia la app: `adb shell am start -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM <content://…> -n com.tecnomanu.pasala/.ui.send.ShareActivity`
   (con un archivo que la app pueda leer, p. ej. uno que ella misma recibió).
+- `fake_peer.py send a b c --rate 150` sube despacio (KB/s) para tener tiempo de cancelar del otro lado; como un
+  emisor real, ante `410` o una conexión cortada pasa al siguiente y ante `409` se detiene.
 - `fake_peer.py serve --collections "a,b"` anuncia colecciones e imprime la que llega; también imprime los textos
   (`/v1/text`) que recibe. `fake_peer.py text "hola"` (o `text @archivo.txt`, `--id X` para probar repetidos) manda uno.
 - Texto desde el celular sin tocar otra app: `adb shell "am start -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT 'hola' -n com.tecnomanu.pasala/.ui.send.TextActivity"`;

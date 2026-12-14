@@ -273,6 +273,12 @@ object Desktop {
         }
 
         override fun textReady(peer: Peer, itemId: String, preview: String) = notify(Notice.Text(peer.displayName, preview))
+
+        override fun discard(saved: Saved) { File(saved.uri).delete() }
+
+        override fun batchEnded(batch: String, peerName: String, got: Int, last: Saved?, cancelled: Boolean) {
+            if (!cancelled && got > 0 && last != null) notify(Notice.Received(peerName, got, last.name, File(last.uri)))
+        }
     }
 
     private object FileSender : SenderHost {

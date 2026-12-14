@@ -42,6 +42,8 @@
     <string name="add_short">Sumar</string>
     <string name="devices">Dispositivos</string>
     <string name="arriving_from">Llegando de %1$s</string>
+    <string name="incoming_cancel_file">Cancelar este archivo</string>
+    <string name="incoming_cancel_all">Cancelar todo</string>
     <string name="sending_to">Mandando a %1$s</string>
     <string name="phase_connecting">Conectando…</string>
     <string name="phase_waiting">Esperando que acepte…</string>

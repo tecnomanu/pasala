@@ -89,10 +89,18 @@ object Notifications {
         if (canPost(context)) NotificationManagerCompat.from(context).notify(id, n)
     }
 
-    fun receiving(context: Context, from: String, name: String, index: Int, count: Int, done: Long, total: Long) {
+    fun receiving(context: Context, batch: String, from: String, name: String, index: Int, count: Int, done: Long, total: Long) {
         val pct = if (total > 0) ((done * 100) / total).toInt() else 0
         val title = if (count > 1) context.getString(R.string.notif_receiving_many, index + 1, count, from)
         else context.getString(R.string.notif_receiving_one, from)
+        fun action(skipIndex: Int?) = PendingIntent.getBroadcast(
+            // Per batch, so a button never acts on another device's batch sharing this notification.
+            context, 20_000 + (batch.hashCode() and 0x7fff) * 2 + if (skipIndex == null) 0 else 1,
+            Intent(context, IncomingActionReceiver::class.java)
+                .putExtra(IncomingActionReceiver.EXTRA_BATCH, batch)
+                .putExtra(IncomingActionReceiver.EXTRA_INDEX, skipIndex ?: -1),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         post(
             context, ID_RECEIVING,
             NotificationCompat.Builder(context, CH_TRANSFER)
@@ -105,6 +113,8 @@ object Notifications {
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .setContentIntent(openApp(context))
+                .apply { if (count > 1) addAction(0, context.getString(R.string.incoming_cancel_file), action(index)) }
+                .addAction(0, context.getString(if (count > 1) R.string.incoming_cancel_all else R.string.action_cancel), action(null))
                 .build(),
         )
     }

@@ -15,9 +15,12 @@ defecto de `URLRequest` (60 s) cortaba justo cuando la persona aceptaba.
 como fallido, corta la conexión en curso y rechaza lo que siga). La persona también lo puede cancelar a mano.
 **Why:** si el celular se dormía o se iba de la red a mitad de un archivo, la conexión quedaba abierta sin datos
 y la Mac mostraba "Recibiendo… 0 KB" para siempre, sin forma de cerrarlo. Android y escritorio ya cortaban el
-socket a los 30 s sin datos. Cancelar un solo archivo corta su conexión: el que manda (Mac/iPhone)
-confirma con un `hello` que el otro sigue ahí y pasa al siguiente.
-**Where:** `apple/Sources/PasalaKit/Engine.swift` (`tick`, `cancelIncoming`, `handleFile`).
+socket a los 30 s sin datos, pero si el que manda desaparecía *entre* dos archivos, Android dejaba la notificación
+"Recibiendo" fija. Cancelar un solo archivo corta su conexión: el que manda (Mac/iPhone)
+confirma con un `hello` que el otro sigue ahí y pasa al siguiente; el de Kotlin pasa al siguiente ante cualquier
+error que no sea `409`.
+**Where:** `apple/Sources/PasalaKit/Engine.swift` (`tick`, `cancelIncoming`, `handleFile`);
+`kotlin/shared/.../core/Receiver.kt` (`cancel`, `skip`, `watch`, `receiveFile`).
 
 ## Mac
 
