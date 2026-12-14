@@ -134,6 +134,13 @@ El receptor escribe a un archivo temporal y recién al terminar lo mueve al dest
 Si el nombre ya existe: `foto.jpg` → `foto (1).jpg` → `foto (2).jpg`.
 Respuesta `200 {"ok":true,"name":"<nombre final>"}`. Si el batch no fue aceptado: `409 {"error":"not_accepted"}`.
 Si el cuerpo llegó incompleto: se borra el temporal, no se registra nada.
+El receptor puede dejar de recibir un lote (la persona lo cancela, o pasan 60 s sin que lleguen bytes):
+corta la conexión del archivo en curso y contesta `409 {"error":"not_accepted"}` a los que siguen. Lo que ya
+llegó completo queda. El que manda, ante un `409`, da el lote por terminado.
+También puede saltear un solo archivo: corta su conexión si ya estaba llegando, o le contesta
+`410 {"error":"skipped"}` cuando llega. El que manda lo marca como no enviado y sigue con el siguiente.
+Cortar y saltear son opcionales para el receptor (hoy los ofrecen Mac e iPhone); todo el que manda tiene que
+entender `409` y `410`. Android y escritorio ya cortan solos una conexión que pasa 30 s sin datos.
 `Content-Length` es obligatorio (no `Transfer-Encoding: chunked`); sin él: `411 {"error":"length_required"}`.
 
 ### `POST /v1/text`

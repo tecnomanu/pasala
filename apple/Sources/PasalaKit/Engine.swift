@@ -85,6 +85,11 @@ public final class Engine: ObservableObject {
     private var codes: [String: Date] = [:]
     private var acceptedBatches: [String: String] = [:]   // batch -> peerId
     private var batchCollection: [String: String] = [:]   // batch -> collection id
+    private var batchBodies: [String: [Int: HTTPServer.Body]] = [:]   // batch -> index -> upload in progress
+    private var skippedItems: [String: Set<Int>] = [:]     // batch -> files the person cancelled
+    private var batchActivity: [String: Date] = [:]        // batch -> last time bytes arrived
+    /// An incoming batch that gets no bytes for this long is given up. See HISTORY.md#incoming-stall
+    public static let incomingIdleLimit: TimeInterval = 60
     private var offerWaiters: [String: CheckedContinuation<Bool, Never>] = [:]
     private var discovered: [String: String] = [:]          // peerId -> "ip"
     private var browser: NWBrowser?
@@ -155,6 +160,10 @@ public final class Engine: ObservableObject {
         addrs = NetInfo.addresses()
         if pairExpires < .now { newPairCode() }
         transfers.removeAll { !$0.isRunning && ($0.finishedAt ?? .now) < .now.addingTimeInterval(-30) }
+        let stale = Date.now.addingTimeInterval(-Self.incomingIdleLimit)
+        for t in transfers where t.direction == .incoming && t.isRunning && (batchActivity[t.id] ?? t.startedAt) < stale {
+            cancelIncoming(t.id, reason: String(localized: "Se cortó: \(t.peerName) dejó de mandar"))
+        }
         // Every check-in wakes the phones. See HISTORY.md#idle-wakeups
         let every: TimeInterval = isOnScreen() ? 20 : 600
         if Date().timeIntervalSince(lastRefresh) >= every - 1 { Task { await refreshOnline() } }
@@ -348,6 +357,7 @@ public final class Engine: ObservableObject {
         if accepted {
             await MainActor.run {
                 self.acceptedBatches[batch] = peer.id
+                self.batchActivity[batch] = .now
                 let col = self.collections.first { $0.id == collectionId }
                 self.batchCollection[batch] = col?.id
                 let items = list.map { TransferItem(name: $0.name, size: $0.size, mime: $0.mime) }
@@ -359,6 +369,29 @@ public final class Engine: ObservableObject {
         return .json(["accepted": accepted])
     }
 
+    /// Stops receiving a batch: drops the uploads in progress and refuses the rest. What already arrived stays.
+    public func cancelIncoming(_ batch: String, reason: String? = nil) {
+        acceptedBatches[batch] = nil
+        batchCollection[batch] = nil
+        batchActivity[batch] = nil
+        skippedItems[batch] = nil
+        for b in (batchBodies.removeValue(forKey: batch) ?? [:]).values { b.cancel() }
+        guard let t = transfers.firstIndex(where: { $0.id == batch }), transfers[t].isRunning else { return }
+        for i in transfers[t].items.indices where !transfers[t].items[i].finished { transfers[t].items[i].failed = true }
+        transfers[t].state = .failed(reason ?? String(localized: "Cancelaste lo que estaba llegando"))
+        transfers[t].finishedAt = .now
+    }
+
+    /// Stops receiving one file of a batch; the rest keeps arriving.
+    public func cancelIncoming(_ batch: String, index: Int) {
+        guard acceptedBatches[batch] != nil, let t = transfers.firstIndex(where: { $0.id == batch }),
+              transfers[t].items.indices.contains(index), !transfers[t].items[index].finished else { return }
+        skippedItems[batch, default: []].insert(index)
+        batchBodies[batch]?.removeValue(forKey: index)?.cancel()
+        transfers[t].items[index].failed = true
+        finishIfDone(batch)
+    }
+
     public func answerOffer(_ batch: String, accept: Bool) {
         offers.removeAll { $0.id == batch }
         offerWaiters.removeValue(forKey: batch)?.resume(returning: accept)
@@ -366,11 +399,18 @@ public final class Engine: ObservableObject {
 
     private nonisolated func handleFile(_ peer: Peer, _ req: HTTPServer.Request, _ body: HTTPServer.Body) async -> HTTPServer.Response {
         guard let batch = req.header("X-Pasala-Batch") else { return .error("bad_request", 400) }
-        let ok = await MainActor.run { self.acceptedBatches[batch] == peer.id }
-        guard ok else { return .error("not_accepted", 409) }
+        let index = Int(req.header("X-Pasala-Index") ?? "0") ?? 0
+        let gate = await MainActor.run { () -> Int in
+            guard self.acceptedBatches[batch] == peer.id else { return 409 }
+            if self.skippedItems[batch]?.contains(index) == true { return 410 }
+            self.batchBodies[batch, default: [:]][index] = body
+            self.batchActivity[batch] = .now
+            return 200
+        }
+        if gate == 409 { return .error("not_accepted", 409) }
+        if gate == 410 { return .error("skipped", 410) }
         let name = (req.header("X-Pasala-Name") ?? "archivo").removingPercentEncoding ?? "archivo"
         let mime = req.header("X-Pasala-Mime") ?? "application/octet-stream"
-        let index = Int(req.header("X-Pasala-Index") ?? "0") ?? 0
         let count = Int(req.header("X-Pasala-Count") ?? "1") ?? 1
         let size = req.contentLength
         let (dir, col): (URL, FileCollection?) = await MainActor.run {
@@ -384,7 +424,11 @@ public final class Engine: ObservableObject {
         let complete = await body.stream(to: tmp) { written in
             Task { @MainActor in self.updateItem(batch, index: index, peer: peer, count: count) { $0.done = written } }
         }
-        guard complete else {
+        let stillAccepted = await MainActor.run { () -> Bool in
+            if self.batchBodies[batch]?[index] === body { self.batchBodies[batch]?[index] = nil }
+            return self.acceptedBatches[batch] == peer.id && self.skippedItems[batch]?.contains(index) != true
+        }
+        guard complete, stillAccepted else {
             try? FileManager.default.removeItem(at: tmp)
             await MainActor.run { self.updateItem(batch, index: index, peer: peer, count: count) { $0.failed = true }; self.finishIfDone(batch) }
             return .error("incomplete", 400)
@@ -394,18 +438,22 @@ public final class Engine: ObservableObject {
         if let ms = req.header("X-Pasala-Modified").flatMap(Double.init) {
             try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: ms / 1000)], ofItemAtPath: dest.path)
         }
-        await MainActor.run {
+        let kept = await MainActor.run { () -> Bool in
+            guard self.acceptedBatches[batch] == peer.id, self.skippedItems[batch]?.contains(index) != true else { return false }
             self.db.addFile(batch: batch, direction: "in", peerId: peer.id, peerName: peer.name, name: dest.lastPathComponent,
                             path: dest.path, mime: mime, size: size, collectionId: col?.id, collection: col?.name)
             self.updateItem(batch, index: index, peer: peer, count: count) { $0.done = size; $0.finished = true; $0.url = dest; $0.name = dest.lastPathComponent }
             self.reloadRecent()
             self.finishIfDone(batch)
             self.onFileReceived?(dest, mime)
+            return true
         }
+        guard kept else { try? FileManager.default.removeItem(at: dest); return .error("skipped", 410) }
         return .json(["ok": true, "name": dest.lastPathComponent])
     }
 
     private func updateItem(_ batch: String, index: Int, peer: Peer, count: Int, _ f: (inout TransferItem) -> Void) {
+        if acceptedBatches[batch] != nil { batchActivity[batch] = .now }
         if !transfers.contains(where: { $0.id == batch }) {
             transfers.insert(Transfer(id: batch, direction: .incoming, peerId: peer.id, peerName: peer.name,
                                       items: (0..<max(count, 1)).map { _ in TransferItem(name: "", size: 0, mime: "") }), at: 0)
@@ -416,12 +464,17 @@ public final class Engine: ObservableObject {
     }
 
     private func finishIfDone(_ batch: String) {
-        guard let t = transfers.firstIndex(where: { $0.id == batch }) else { return }
+        guard let t = transfers.firstIndex(where: { $0.id == batch }), transfers[t].isRunning else { return }
         if transfers[t].items.allSatisfy({ $0.finished || $0.failed }) {
-            transfers[t].state = transfers[t].items.contains { $0.failed } ? .failed(String(localized: "Algunos archivos no llegaron completos")) : .done
+            let skipped = skippedItems[batch] ?? []
+            let broken = transfers[t].items.indices.contains { transfers[t].items[$0].failed && !skipped.contains($0) }
+            transfers[t].state = broken ? .failed(String(localized: "Algunos archivos no llegaron completos")) : .done
             transfers[t].finishedAt = .now
             acceptedBatches[batch] = nil
             batchCollection[batch] = nil
+            batchActivity[batch] = nil
+            skippedItems[batch] = nil
+            batchBodies[batch] = nil
         }
     }
 
@@ -560,6 +613,7 @@ public final class Engine: ObservableObject {
               let oo = try? JSONSerialization.jsonObject(with: od) as? [String: Any] else { return fail(String(localized: "Se cortó la conexión con \(p.name).")) }
         guard oo["accepted"] as? Bool == true else { return fail(String(localized: "\(p.name) no aceptó los archivos.")) }
 
+        var skippedAny = false
         for (i, item) in files.enumerated() {
             guard let src = item.url else { continue }
             var r = authed(p, host: host, path: "/v1/files")
@@ -581,6 +635,17 @@ public final class Engine: ObservableObject {
             }
             do {
                 let (_, resp) = try await session.upload(for: r, fromFile: src, delegate: delegate)
+                if (resp as? HTTPURLResponse)?.statusCode == 410 {
+                    if let t = transfers.firstIndex(where: { $0.id == batch }) { transfers[t].items[i].failed = true }
+                    skippedAny = true; continue
+                }
+                if (resp as? HTTPURLResponse)?.statusCode == 409 {
+                    if let t = transfers.firstIndex(where: { $0.id == batch }) {
+                        for j in transfers[t].items.indices where !transfers[t].items[j].finished { transfers[t].items[j].failed = true }
+                    }
+                    reloadRecent()
+                    return fail(String(localized: "\(p.name) dejó de recibir."))
+                }
                 guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
                 if let t = transfers.firstIndex(where: { $0.id == batch }) { transfers[t].items[i].done = item.size; transfers[t].items[i].finished = true }
                 db.addFile(batch: batch, direction: "out", peerId: p.id, peerName: p.name, name: item.name, path: src.path, mime: item.mime,
@@ -588,12 +653,14 @@ public final class Engine: ObservableObject {
             } catch {
                 if let t = transfers.firstIndex(where: { $0.id == batch }) { transfers[t].items[i].failed = true }
                 reloadRecent()
+                // The other side may have cancelled just this file. See HISTORY.md#incoming-stall
+                if i < files.count - 1, await hello(p, host: host) { skippedAny = true; continue }
                 return fail(String(localized: "No pude terminar de mandar \(item.name)."))
             }
         }
         if let t = transfers.firstIndex(where: { $0.id == batch }) { transfers[t].state = .done; transfers[t].finishedAt = .now }
         reloadRecent()
-        return nil
+        return skippedAny ? fail(String(localized: "\(p.name) no quiso algunos archivos.")) : nil
     }
 
     /// Folders become the files inside them (hidden files skipped).

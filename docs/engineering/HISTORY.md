@@ -9,6 +9,16 @@
 defecto de `URLRequest` (60 s) cortaba justo cuando la persona aceptaba.
 **Where:** `apple/Sources/PasalaKit/Engine.swift` (`send`), cliente Android (`PasalaClient.kt`).
 
+<a id="incoming-stall"></a>
+### Un lote que deja de llegar se corta solo a los 60 s
+**Rule:** si un lote aceptado pasa 60 s sin recibir bytes, el receptor lo da por cortado (marca lo que faltaba
+como fallido, corta la conexión en curso y rechaza lo que siga). La persona también lo puede cancelar a mano.
+**Why:** si el celular se dormía o se iba de la red a mitad de un archivo, la conexión quedaba abierta sin datos
+y la Mac mostraba "Recibiendo… 0 KB" para siempre, sin forma de cerrarlo. Android y escritorio ya cortaban el
+socket a los 30 s sin datos. Cancelar un solo archivo corta su conexión: el que manda (Mac/iPhone)
+confirma con un `hello` que el otro sigue ahí y pasa al siguiente.
+**Where:** `apple/Sources/PasalaKit/Engine.swift` (`tick`, `cancelIncoming`, `handleFile`).
+
 ## Mac
 
 <a id="island-mouse"></a>
